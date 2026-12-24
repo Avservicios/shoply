@@ -1,4 +1,6 @@
 // Piezas visuales compartidas por todas las pantallas.
+import { useArrastre } from '../lib/arrastre.js';
+
 // Cada color es una variable de styles.css, así cambia con el tema y el modo.
 export const C = Object.fromEntries([
   'texto', 'gris', 'borde', 'error', 'fondo', 'tarjeta',
@@ -6,6 +8,7 @@ export const C = Object.fromEntries([
   'acentoSuave', 'activo', 'sobreActivo', 'cab', 'sobreCab', 'sobreCabSuave',
   'cabBoton', 'sobreCabBoton', 'cabAccion', 'sobreCabAccion', 'cabAlerta', 'franja',
   'escena', 'escenaBoton', 'mezcla', 'radioCab', 'fuente',
+  'sombra', 'relieve', 'hundido',
 ].map(n => [n, `var(--${n})`]));
 export const texto = (peso, px, alto = 1.35) => `${peso} ${px}px/${alto} ${C.fuente}`;
 
@@ -44,9 +47,11 @@ export function Icono({ n, s = 24, w = 2 }) {
 }
 
 export function Boton({ onClick, style, etiqueta, children, ...resto }) {
+  // todo botón con fondo propio lleva relieve
+  const relieve = style && style.background && style.background !== 'transparent' && !resto.disabled;
   return (
     <button type="button" onClick={onClick} aria-label={etiqueta}
-      style={{ cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', ...style }} {...resto}>
+      style={{ cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: relieve ? C.relieve : undefined, ...style }} {...resto}>
       {children}
     </button>
   );
@@ -73,15 +78,15 @@ export function BotonIcono({ n, s = 24, lado = 48, style, ...p }) {
 export function Campo({ style, etiqueta, ...p }) {
   return (
     <input aria-label={etiqueta || p.placeholder} {...p} style={{
-      width: '100%', minWidth: 0, height: alto(46, 7, 54), border: `1.5px solid ${C.borde}`, borderRadius: 18, padding: '0 16px',
-      font: texto(400, 17, 1.2), color: C.texto, background: C.campo, ...style,
+      width: '100%', minWidth: 0, height: alto(46, 7, 54), border: `1px solid ${C.borde}`, borderRadius: 18, padding: '0 16px',
+      font: texto(400, 17, 1.2), color: C.texto, background: C.campo, boxShadow: C.hundido, ...style,
     }} />
   );
 }
 
 export function Contador({ valor, onMenos, onMas }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', background: C.fondo, borderRadius: 26, padding: 2 }}>
+    <div style={{ display: 'flex', alignItems: 'center', background: C.fondo, borderRadius: 26, padding: 2, boxShadow: C.hundido }}>
       <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta="Restar uno" />
       <div style={{ font: texto(600, 18), minWidth: 56, textAlign: 'center' }}>{valor}</div>
       <BotonIcono n="mas" s={22} onClick={onMas} etiqueta="Sumar uno" style={{ background: C.acento, color: C.sobreAcento }} />
@@ -93,7 +98,7 @@ export function Encabezado({ children, style }) {
   return (
     <header className="cab" style={{
       flex: 'none', background: C.cab, color: C.sobreCab, borderRadius: C.radioCab,
-      boxShadow: `inset 0 env(safe-area-inset-top, 0px) 0 ${C.franja}`, // el iPhone escribe la hora en blanco acá
+      boxShadow: `inset 0 env(safe-area-inset-top, 0px) 0 ${C.franja}, ${C.sombra}`, // el iPhone escribe la hora en blanco acá
       padding: `calc(env(safe-area-inset-top, 0px) + ${alto(8, 1.6, 18)}) 20px ${alto(10, 2, 20)}`, ...style,
     }}>{children}</header>
   );
@@ -110,12 +115,12 @@ export function Cuerpo({ children, conPie }) {
 }
 
 export function Tarjeta({ children, style, className }) {
-  return <div className={className} style={{ background: C.tarjeta, borderRadius: 24, flex: 'none', ...style }}>{children}</div>;
+  return <div className={className} style={{ background: C.tarjeta, borderRadius: 24, flex: 'none', boxShadow: C.sombra, ...style }}>{children}</div>;
 }
 
 export function Barra({ pct, color = C.acento, alto = 12, fondo = C.pista }) {
   return (
-    <div style={{ height: alto, borderRadius: alto / 2, background: fondo, overflow: 'hidden' }}>
+    <div style={{ height: alto, borderRadius: alto / 2, background: fondo, overflow: 'hidden', boxShadow: C.hundido }}>
       <div style={{ width: Math.min(100, Math.max(0, pct)) + '%', height: '100%', borderRadius: alto / 2, background: color, transition: 'width 300ms ease' }} />
     </div>
   );
@@ -126,7 +131,7 @@ export function InsigniaCat({ nombre, color, iniciales, lado = 36 }) {
   const n = ICONO_CAT[(nombre || '').trim().toLowerCase()];
   return (
     <span aria-hidden="true" style={{
-      width: lado, height: lado, borderRadius: '50%', background: color, color: '#2e3643', flex: 'none',
+      width: lado, height: lado, borderRadius: '50%', background: color, color: '#2e3643', flex: 'none', boxShadow: C.relieve,
       display: 'flex', alignItems: 'center', justifyContent: 'center', font: texto(600, 14, 1),
     }}>{n ? <Icono n={n} s={Math.round(lado * 0.58)} /> : iniciales}</span>
   );
@@ -139,7 +144,7 @@ export function FilaProducto({ it, detalle, derecha, primera }) {
       <Boton onClick={it.onToggle} etiqueta={(it.done ? 'Destildar ' : 'Tildar ') + it.name} aria-pressed={it.done} style={{ width: 46, height: 46, flex: 'none' }}>
         <span style={{
           width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: it.done ? C.acento : 'transparent', border: it.done ? 'none' : `2px solid ${C.borde}`, color: C.sobreAcento,
+          background: it.done ? C.acento : 'transparent', border: it.done ? 'none' : `2px solid ${C.borde}`, color: C.sobreAcento, boxShadow: it.done ? C.relieve : C.hundido,
         }}>{it.done && <Icono n="ok" s={18} w={3} />}</span>
       </Boton>
       <button type="button" onClick={it.onCompare} style={{ flex: 1, minWidth: 0, minHeight: 46, textAlign: 'left', cursor: 'pointer', color: C.texto, padding: '4px 0' }}>
@@ -154,7 +159,7 @@ export function FilaProducto({ it, detalle, derecha, primera }) {
 // Mosaico del tema Góndola: tocarlo tilda; la cantidad abre el detalle.
 export function Mosaico({ it, color }) {
   return (
-    <div style={{ position: 'relative', borderRadius: 26, background: it.done ? C.acento : `color-mix(in srgb, ${color} ${C.mezcla}, ${C.tarjeta})`, color: it.done ? C.sobreAcento : C.texto }}>
+    <div style={{ position: 'relative', borderRadius: 26, background: it.done ? C.acento : `color-mix(in srgb, ${color} ${C.mezcla}, ${C.tarjeta})`, color: it.done ? C.sobreAcento : C.texto, boxShadow: C.sombra }}>
       <button type="button" onClick={it.onToggle} aria-pressed={it.done} aria-label={(it.done ? 'Destildar ' : 'Tildar ') + it.name}
         style={{ width: '100%', height: '100%', minHeight: alto(82, 15, 144), padding: '43px 14px 8px', borderRadius: 26, textAlign: 'left', cursor: 'pointer', color: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
         <span style={{ position: 'absolute', left: 12, top: 11, width: 30, height: 30, borderRadius: '50%', border: '2px solid currentColor', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -181,7 +186,7 @@ export function Seccion({ abierta, onAbrir, onCerrar, titulo, resumen, children 
         {resumen && <span style={{ font: texto(400, 15), color: C.gris, flex: 'none' }}>{resumen}</span>}
         <span style={{ transform: 'rotate(-90deg)' }}><Icono n="abajo" s={22} /></span>
       </button>
-      <div onClick={onCerrar} style={{ position: 'absolute', inset: 0, zIndex: 40, background: 'rgba(25,29,36,.55)', opacity: abierta ? 1 : 0, visibility: abierta ? 'visible' : 'hidden', transition: 'opacity 300ms ease, visibility 300ms' }} />
+      <div onClick={onCerrar} style={{ position: 'absolute', inset: 0, zIndex: 40, background: 'rgba(25,29,36,.55)', opacity: abierta ? 1 : 0, visibility: abierta ? 'visible' : 'hidden', transition: 'opacity 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms' }} />
       <Hoja open={abierta} titulo={titulo} onClose={onCerrar}>{children}</Hoja>
     </Tarjeta>
   );
@@ -205,17 +210,26 @@ export function YaComprados({ items }) {
 
 // Hoja siempre montada: abre y cierra deslizando. Cerrada queda oculta también para el teclado.
 export const deslizar = open => ({
-  transform: open ? 'translateY(0)' : 'translateY(100%)', visibility: open ? 'visible' : 'hidden',
-  transition: `transform 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear ${open ? '0s' : '340ms'}`,
+  transform: open ? 'translateY(0)' : 'translateY(100%)', visibility: open ? 'visible' : 'hidden', willChange: 'transform',
+  transition: `transform ${open ? 500 : 420}ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear ${open ? '0s' : '420ms'}`,
 });
 
+// La rayita de arriba: avisa que la ventana se puede bajar con el dedo.
+export const Tirador = ({ color = C.borde }) => (
+  <div aria-hidden="true" style={{ height: 14, display: 'flex', justifyContent: 'center', alignItems: 'center', touchAction: 'none' }}>
+    <span style={{ width: 38, height: 5, borderRadius: 3, background: color, opacity: 0.6 }} />
+  </div>
+);
+
 export function Hoja({ open, titulo, onClose, children }) {
+  const ref = useArrastre(onClose);
   return (
-    <div role="dialog" aria-modal="true" aria-label={titulo} style={{
+    <div ref={ref} role="dialog" aria-modal="true" aria-label={titulo} style={{
       position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50, maxHeight: '94%', overflowY: 'auto',
       background: C.tarjeta, color: C.texto, borderRadius: '28px 28px 0 0', overscrollBehavior: 'contain', boxShadow: '0 -10px 34px rgba(46,54,67,.28)',
-      padding: `${alto(8, 1.6, 14)} max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + ${alto(10, 2, 18)}) max(20px, env(safe-area-inset-left, 0px))`, ...deslizar(open),
+      padding: `2px max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + ${alto(10, 2, 18)}) max(20px, env(safe-area-inset-left, 0px))`, ...deslizar(open),
     }}>
+      <Tirador />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: alto(6, 1.4, 12) }}>
         <h2 style={{ flex: 1, minWidth: 0, margin: 0, font: texto(700, 22, 1.25), overflowWrap: 'anywhere' }}>{titulo}</h2>
         <BotonIcono n="cerrar" s={22} onClick={onClose} etiqueta="Cerrar" style={{ background: C.fondo }} />
@@ -228,7 +242,7 @@ export function Hoja({ open, titulo, onClose, children }) {
 export const Nota = ({ children, style }) => <div style={{ font: texto(400, 15, 1.5), color: C.gris, ...style }}>{children}</div>;
 
 export function Chips({ children }) {
-  return <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', flex: 'none', margin: '0 -16px', padding: '0 16px' }}>{children}</div>;
+  return <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', flex: 'none', margin: '-6px -16px', padding: '6px 16px' }}>{children}</div>;
 }
 export const Chip = ({ activo, style, ...p }) => (
   <Boton {...p} style={{ minHeight: 44, maxWidth: 260, padding: '4px 16px', borderRadius: 22, gap: 6, flex: 'none', font: texto(600, 15, 1.2), background: activo ? C.activo : C.tarjeta, color: activo ? C.sobreActivo : C.texto, ...style }} />
@@ -239,7 +253,7 @@ export const Pie = ({ children }) => <div className="pie" style={{ flex: 'none',
 
 export function Aviso({ texto: t, onCerrar }) {
   return (
-    <div role="status" style={{ flex: 'none', background: C.activo, color: C.sobreActivo, borderRadius: 18, padding: '2px 4px 2px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div role="status" style={{ flex: 'none', background: C.activo, color: C.sobreActivo, borderRadius: 18, boxShadow: C.sombra, padding: '2px 4px 2px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, font: texto(500, 15, 1.35), padding: '6px 0' }}>{t}</div>
       <BotonIcono n="cerrar" s={20} lado={44} onClick={onCerrar} etiqueta="Cerrar aviso" />
     </div>

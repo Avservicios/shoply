@@ -24,6 +24,8 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false };
+
 export default class App extends React.Component {
   constructor(p) {
     super(p);
@@ -50,7 +52,7 @@ export default class App extends React.Component {
       nuevaPass1: '', nuevaPass2: '',
       invitando: false, inviteMsg: '',
       miembros: null, miembrosError: '',
-      confirmar: null,
+      confirmar: null, ajuste: null,
     };
   }
 
@@ -61,6 +63,10 @@ export default class App extends React.Component {
   // llegue a crear nada, para no terminar con dos canales para el mismo hogar.
   async componentDidMount() {
     this._mounted = true;
+    this.nivelHistorial = (window.history.state && window.history.state.shoply) || 0;
+    this.volviendo = false;
+    window.addEventListener('popstate', this.alVolver);
+    this.sincronizarHistorial();
     this.desuscribirAuth = await this.db.alCambiarAuth(event => {
       if (event === 'PASSWORD_RECOVERY') this.setState({ fase: 'nuevaPassword', authError: '' });
     });
@@ -86,10 +92,46 @@ export default class App extends React.Component {
 
   componentWillUnmount() {
     this._mounted = false;
+    window.removeEventListener('popstate', this.alVolver);
     if (this.desuscribir) this.desuscribir();
     if (this.desuscribirAuth) this.desuscribirAuth();
     if (this.onRed) window.removeEventListener('online', this.onRed);
   }
+
+  // ── Botón "atrás" del teléfono ──
+  // Cada cosa abierta encima de la Lista (otra pestaña, una ventana, el lector) suma una entrada al
+  // historial: atrás cierra la última y, ya en la Lista, sale de la app.
+  capas(s) {
+    if (s.fase === 'login') return s.recuperarAbierto ? [{ recuperarAbierto: false, recuperarEnviado: false, authError: '' }] : [];
+    if (s.fase === 'cargando' || s.fase === 'nuevaPassword') return [];
+    return [
+      s.tab !== 'lista' && { tab: 'lista' },
+      s.ajuste && { ajuste: null },
+      (s.priceId || s.compareId || s.addOpen || s.storeSheet) && CERRAR_HOJAS,
+      s.scan && { scan: false },
+      s.confirmar && { confirmar: null },
+    ].filter(Boolean);
+  }
+
+  sincronizarHistorial() {
+    if (this.volviendo) return; // history.go es asíncrono: se retoma al llegar su popstate
+    const nivel = this.capas(this.state).length;
+    while (this.nivelHistorial < nivel) window.history.pushState({ shoply: ++this.nivelHistorial }, '');
+    if (this.nivelHistorial > nivel) {
+      this.volviendo = true;
+      window.history.go(nivel - this.nivelHistorial);
+    }
+  }
+
+  alVolver = e => {
+    this.nivelHistorial = (e.state && e.state.shoply) || 0;
+    if (this.volviendo) { this.volviendo = false; this.sincronizarHistorial(); return; }
+    const sobran = this.capas(this.state).slice(this.nivelHistorial);
+    if (sobran.length) this.setState(Object.assign({}, ...sobran));
+    else this.sincronizarHistorial();
+  };
+
+  componentDidUpdate() { this.sincronizarHistorial(); }
 
   olvidarInvitacion() {
     this.inviteCode = null;
@@ -410,8 +452,8 @@ export default class App extends React.Component {
       ? (s.pendientes ? 'Sin señal · ' + s.pendientes + ' cambios guardados para sincronizar' : 'Sin señal · los cambios se guardan igual')
       : (s.pendientes ? s.pendientes + ' cambios esperando sincronizar' : '');
 
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet);
-    const onCloseSheets = () => self.setState({ priceId: null, compareId: null, addOpen: false, storeSheet: false });
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan);
+    const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false });
 
     return (
       <div className="app-shell">
@@ -487,6 +529,8 @@ export default class App extends React.Component {
 
         {s.tab === 'ajustes' && (
           <AjustesScreen
+            abierta={s.ajuste}
+            onAbrir={id => self.setState({ ajuste: id })}
             catsResumen={s.cats.length + (s.cats.length === 1 ? ' categoría' : ' categorías')}
             catsEdit={s.cats.map(c => {
               const n = s.items.filter(i => i.cat === c.id).length;
@@ -565,7 +609,7 @@ export default class App extends React.Component {
           style={{
             position: 'absolute', inset: 0, background: 'rgba(25,29,36,.55)', zIndex: 40,
             opacity: sheetOpen ? 1 : 0, pointerEvents: sheetOpen ? 'auto' : 'none',
-            transition: 'opacity 300ms ease',
+            transition: 'opacity 420ms cubic-bezier(0.32, 0.72, 0, 1)',
           }}
         />
 

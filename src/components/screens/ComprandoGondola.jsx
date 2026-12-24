@@ -27,7 +27,7 @@ function Enfoque({ it }) {
           </label>
           <div style={{ flex: 'none' }}>
             <span style={{ display: 'block', marginBottom: 4 }}>Cantidad</span>
-            <div style={{ height: alto(48, 7.4, 60), display: 'flex', alignItems: 'center', borderRadius: 18, background: C.fondo }}>
+            <div style={{ height: alto(48, 7.4, 60), display: 'flex', alignItems: 'center', borderRadius: 18, background: C.fondo, boxShadow: C.hundido }}>
               <BotonIcono n="menos" s={22} lado={46} onClick={it.onDec} etiqueta="Restar uno" />
               <span style={{ font: texto(700, 20), minWidth: 24, textAlign: 'center' }}>{it.qty}</span>
               <BotonIcono n="mas" s={22} lado={46} onClick={it.onInc} etiqueta="Sumar uno" />
@@ -35,7 +35,7 @@ function Enfoque({ it }) {
           </div>
         </div>
         <button type="submit" disabled={!precio} style={{
-          width: '100%', minHeight: alto(50, 7.4, 60), marginTop: alto(8, 1.6, 16), borderRadius: 22, font: texto(700, 19, 1.2), cursor: 'pointer',
+          width: '100%', minHeight: alto(50, 7.4, 60), marginTop: alto(8, 1.6, 16), borderRadius: 22, font: texto(700, 19, 1.2), cursor: 'pointer', boxShadow: precio ? C.relieve : C.hundido,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
           background: precio ? C.acento : C.pista, color: precio ? C.sobreAcento : C.gris,
         }}>

@@ -17,7 +17,7 @@ export default function TabBar({ tabs, onScan }) {
     </div>
   ));
   return (
-    <nav className="pestanas" aria-label="Secciones" style={{ flex: 'none', position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', background: C.tarjeta, borderRadius: '26px 26px 0 0', padding: '4px 6px max(6px, calc(env(safe-area-inset-bottom, 0px) - 8px))', boxShadow: '0 -4px 18px rgba(46,54,67,.08)' }}>
+    <nav className="pestanas" aria-label="Secciones" style={{ flex: 'none', position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', background: C.tarjeta, borderRadius: '26px 26px 0 0', padding: '4px 6px max(6px, calc(env(safe-area-inset-bottom, 0px) - 8px))', boxShadow: `inset 0 1px 0 rgba(255,255,255,.12), 0 -1px 2px rgba(20,25,32,.05), 0 -6px 20px rgba(20,25,32,.08)` }}>
       {items}
     </nav>
   );

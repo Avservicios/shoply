@@ -1,7 +1,7 @@
 import { Boton, C, Campo, Hoja, Icono, Nota, texto } from '../ui.jsx';
 
-const usar = { minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), flex: 'none', cursor: 'pointer' };
-const recuadro = { width: '100%', minHeight: 72, marginTop: 14, padding: '10px 14px', borderRadius: 20, background: C.fondo, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' };
+const usar = { minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), flex: 'none', cursor: 'pointer', boxShadow: C.relieve };
+const recuadro = { width: '100%', minHeight: 72, marginTop: 14, padding: '10px 14px', borderRadius: 20, background: C.fondo, boxShadow: C.hundido, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' };
 
 export default function StoreSheet({
   open, storePick, storeDraft, onStoreDraft, onStoreDraftOk,

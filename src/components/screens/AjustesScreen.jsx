@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { MODOS, TEMAS, cambiarApariencia, useApariencia } from '../../lib/tema.js';
 import { Boton, BotonGrande, BotonIcono, C, Campo, Cuerpo, Seccion, Encabezado, Icono, InsigniaCat, Subtitulo, Tarjeta, Titulo, alto, texto } from '../ui.jsx';
 
@@ -12,7 +11,7 @@ function Nuevo({ valor, onCambio, onCrear, placeholder }) {
   return (
     <form onSubmit={e => { e.preventDefault(); onCrear(); }} style={{ display: 'flex', gap: 8, marginTop: 12 }}>
       <Campo value={valor} onChange={onCambio} placeholder={placeholder} style={{ flex: 1 }} />
-      <button type="submit" style={{ minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), cursor: 'pointer' }}>Crear</button>
+      <button type="submit" style={{ minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), cursor: 'pointer', boxShadow: C.relieve }}>Crear</button>
     </form>
   );
 }
@@ -62,17 +61,17 @@ function Apariencia(ventana) {
 }
 
 export default function AjustesScreen({
+  abierta, onAbrir,
   catsResumen, catsEdit, newCat, onNewCat, onAddCat,
   storesResumen, storesEdit, newStore, onNewStore, onAddStore,
   budgetInput, onBudgetType, onBudgetBlur, onBudgetUp, onBudgetDown,
   miembrosResumen, onAbrirMiembros, miembros, miembrosError,
   invitando, inviteMsg, onInvitar, onSalir,
 }) {
-  const [abierta, setAbierta] = useState(null);
   const seccion = (id, alAbrir) => ({
     abierta: abierta === id,
-    onAbrir: () => { if (alAbrir) alAbrir(); setAbierta(id); },
-    onCerrar: () => setAbierta(null),
+    onAbrir: () => { if (alAbrir) alAbrir(); onAbrir(id); },
+    onCerrar: () => onAbrir(null),
   });
   return (
     <>
