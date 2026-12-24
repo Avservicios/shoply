@@ -1,24 +1,24 @@
 import ShoplyMark from './ShoplyMark.jsx';
-import { Boton, C, Campo, Nota, texto } from './ui.jsx';
+import { alto, Boton, C, Campo, Nota, texto } from './ui.jsx';
 
 export function PantallaIngreso({ titulo, bajada, error, onEnviar, accion, enlaces = [], pie, children }) {
   return (
-    <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: C.escena, display: 'flex', padding: 'calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
-      <div style={{ margin: 'auto', width: '100%' }}>
-        <form onSubmit={e => { e.preventDefault(); onEnviar(); }} style={{ background: C.tarjeta, color: C.texto, borderRadius: 28, padding: '24px 20px' }}>
-          <ShoplyMark height={52} />
-          <h1 style={{ margin: '22px 0 0', font: texto(700, 26, 1.25) }}>{titulo}</h1>
+    <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: C.escena, display: 'flex', padding: 'calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+      <div style={{ margin: 'auto', width: '100%', maxWidth: 460 }}>
+        <form onSubmit={e => { e.preventDefault(); onEnviar(); }} style={{ background: C.tarjeta, color: C.texto, borderRadius: 28, padding: `${alto(14, 2.8, 24)} 20px` }}>
+          <ShoplyMark height={44} />
+          <h1 style={{ margin: `${alto(8, 2, 20)} 0 0`, font: texto(700, 24, 1.25) }}>{titulo}</h1>
           {bajada && <Nota style={{ fontSize: 16, marginTop: 8, overflowWrap: 'anywhere' }}>{bajada}</Nota>}
-          {children && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>{children}</div>}
+          {children && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: alto(8, 1.8, 16) }}>{children}</div>}
           {error && <div role="alert" style={{ font: texto(500, 15, 1.45), color: C.error, marginTop: 12 }}>{error}</div>}
           {accion && (
-            <button type="submit" style={{ width: '100%', minHeight: 56, marginTop: 16, borderRadius: 28, background: C.acento, color: C.sobreAcento, font: texto(600, 17), cursor: 'pointer' }}>{accion}</button>
+            <button type="submit" style={{ width: '100%', minHeight: alto(48, 7, 56), marginTop: alto(10, 1.8, 16), borderRadius: 28, background: C.acento, color: C.sobreAcento, font: texto(600, 17), cursor: 'pointer' }}>{accion}</button>
           )}
           {enlaces.map((e, i) => (
-            <Boton key={i} onClick={e.onClick} style={{ width: '100%', minHeight: 46, marginTop: i ? 0 : 10, font: texto(500, 16) }}>{e.texto}</Boton>
+            <Boton key={i} onClick={e.onClick} style={{ width: '100%', minHeight: 44, marginTop: i ? 0 : 4, font: texto(500, 16) }}>{e.texto}</Boton>
           ))}
         </form>
-        {pie && <div style={{ font: texto(400, 15, 1.5), color: '#dfe3e6', margin: '16px 12px 0', textAlign: 'center' }}>{pie}</div>}
+        {pie && <div style={{ font: texto(400, 14, 1.4), color: '#dfe3e6', margin: '10px 12px 0', textAlign: 'center' }}>{pie}</div>}
       </div>
     </main>
   );

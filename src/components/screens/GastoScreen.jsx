@@ -4,12 +4,12 @@ function Compras({ titulo, filas, vacio }) {
   if (!filas.length && !vacio) return null;
   return (
     <section style={{ flex: 'none' }}>
-      <Subtitulo style={{ margin: '0 4px 10px' }}>{titulo}</Subtitulo>
+      <Subtitulo style={{ margin: '0 4px 6px' }}>{titulo}</Subtitulo>
       <Tarjeta style={{ padding: '4px 18px' }}>
         {filas.map((f, i) => (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 68, borderTop: i ? `1px solid ${C.linea}` : 'none' }}>
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 50, borderTop: i ? `1px solid ${C.linea}` : 'none' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ font: texto(600, 17), overflowWrap: 'anywhere' }}>{f.title}</div>
+              <div style={{ font: texto(600, 17), overflowWrap: 'anywhere', lineHeight: 1.25 }}>{f.title}</div>
               <div style={{ font: texto(400, 14, 1.4), color: C.gris }}>{f.sub}</div>
             </div>
             <div style={{ font: texto(600, 17), flex: 'none' }}>{f.total}</div>
@@ -25,23 +25,24 @@ export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurs
   return (
     <>
       <Encabezado>
-        <Titulo>Gasto de la casa</Titulo>
-        <div style={{ font: texto(400, 16), color: C.sobreCabSuave, marginTop: 14 }}>{mes}</div>
-        <div style={{ font: texto(700, 44, 1.2), letterSpacing: '-1px' }}>{totalMesLabel}</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 12px' }}>
+          <Titulo>Gasto de la casa</Titulo>
+          <span style={{ font: texto(400, 15), color: C.sobreCabSuave }}>{mes}</span>
+        </div>
+        <div style={{ font: texto(700, 36, 1.2), letterSpacing: '-1px' }}>{totalMesLabel}</div>
         <div style={{ font: texto(400, 15), color: C.sobreCabSuave, marginTop: 2 }}>{ahorroNota}</div>
       </Encabezado>
       <Cuerpo>
         {tiles.length > 0 && (
           <section style={{ flex: 'none' }}>
-            <Subtitulo style={{ margin: '0 4px 10px' }}><span style={{ flex: 1 }}>Hoy por categoría</span><span>{compraCurso}</span></Subtitulo>
-            <Tarjeta style={{ padding: '18px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <Subtitulo style={{ margin: '0 4px 6px' }}><span style={{ flex: 1 }}>Hoy por categoría</span><span>{compraCurso}</span></Subtitulo>
+            <Tarjeta style={{ padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {tiles.map(t => (
                 <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <InsigniaCat nombre={t.name} color={t.color} iniciales={t.initials} lado={46} />
+                  <InsigniaCat nombre={t.name} color={t.color} iniciales={t.initials} lado={40} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, font: texto(600, 17), marginBottom: 6 }}><span>{t.name}</span><span>{t.total}</span></div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, font: texto(600, 17), marginBottom: 6 }}><span>{t.name} <span style={{ font: texto(400, 14), color: C.gris }}>{t.share.split(' ')[0]}</span></span><span>{t.total}</span></div>
                     <Barra pct={t.pct} color={C.texto} alto={8} />
-                    <div style={{ font: texto(400, 14), color: C.gris, marginTop: 4 }}>{t.share}</div>
                   </div>
                 </div>
               ))}

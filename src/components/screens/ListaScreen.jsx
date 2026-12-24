@@ -1,102 +1,77 @@
 import { useState } from 'react';
 import { useApariencia } from '../../lib/tema.js';
-import { Boton, BotonGrande, BotonIcono, C, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Subtitulo, Tarjeta, Titulo, YaComprados, texto } from '../ui.jsx';
-
-const Dato = ({ titulo, valor, derecha }) => (
-  <div style={{ textAlign: derecha ? 'right' : 'left' }}>
-    <div style={{ font: texto(400, 15), color: C.sobreCabSuave }}>{titulo}</div>
-    <div style={{ font: texto(700, 32, 1.2) }}>{valor}</div>
-  </div>
-);
+import { BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
 
 export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd }) {
   const gondola = useApariencia().tema === 'gondola';
   const [filtro, setFiltro] = useState(null);
-  const [verComprados, setVerComprados] = useState(false);
+  const verComprados = filtro === 'comprados' && comprados.length > 0;
   const activo = grupos.some(g => g.id === filtro) ? filtro : null; // la categoría filtrada pudo vaciarse
-  const visibles = activo ? grupos.filter(g => g.id === activo) : grupos;
-  const chips = [{ id: null, name: 'Todo' }, ...grupos];
+  const visibles = (activo ? grupos.filter(g => g.id === activo) : grupos).flatMap(g => g.items.map(it => ({ it, g })));
+  const sinPrecios = estimado === '—';
+  const cuantos = faltan === 0 ? 'Todo listo' : faltan === 1 ? 'Falta 1' : 'Faltan ' + faltan;
 
   return (
     <>
-      {gondola ? (
-        <Encabezado>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <h1 style={{ margin: 0, font: texto(800, 40, 1.05), letterSpacing: '-1px' }}>{faltan === 0 ? 'Todo listo' : faltan === 1 ? 'Falta 1' : 'Faltan ' + faltan}</h1>
-            <BotonIcono n="mas" s={28} lado={56} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion, borderRadius: 20 }} />
-          </div>
-          {porComprar > 0 && <div style={{ font: texto(500, 18), marginTop: 6 }}>{estimado === '—' ? 'Todavía no hay precios cargados' : 'Unos ' + estimado + ' en total'}</div>}
-          {porComprar > 0 && estimado !== '—' && estimadoNota && <div style={{ font: texto(500, 15), color: C.sobreCabSuave }}>{estimadoNota}</div>}
-        </Encabezado>
-      ) : (
-        <Encabezado>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Titulo>Lista de la casa</Titulo>
-            <BotonIcono n="mas" s={26} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion }} />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 14 }}>
-            <Dato titulo="Estimado" valor={estimado} />
-            <Dato titulo="Por comprar" valor={porComprar} derecha />
-          </div>
-          {estimadoNota && <div style={{ font: texto(400, 14), color: C.sobreCabSuave, marginTop: 4 }}>{estimadoNota}</div>}
-        </Encabezado>
-      )}
-
-      <Cuerpo>
-        {grupos.length > 1 && (
-          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', flex: 'none', margin: '0 -16px', padding: '0 16px' }}>
-            {chips.map(c => (
-              <Boton key={c.id || 'todo'} onClick={() => setFiltro(c.id)} aria-pressed={activo === c.id}
-                style={{ height: 44, padding: '0 18px', borderRadius: 22, flex: 'none', font: texto(600, 15), background: activo === c.id ? C.activo : C.tarjeta, color: activo === c.id ? C.sobreActivo : C.texto }}>
-                {c.name}
-              </Boton>
-            ))}
+      <Encabezado>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          {gondola ? <h1 style={{ margin: 0, font: texto(800, 36, 1.1), letterSpacing: '-1px' }}>{cuantos}</h1> : <Titulo>Lista de la casa</Titulo>}
+          <BotonIcono n="mas" s={26} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion, borderRadius: gondola ? 18 : '50%' }} />
+        </div>
+        {porComprar > 0 && (
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 12px', marginTop: 2 }}>
+            <span style={{ font: sinPrecios ? texto(500, 16) : texto(700, gondola ? 22 : 28, 1.25) }}>{sinPrecios ? 'Todavía no hay precios cargados' : estimado}</span>
+            {!gondola && <span style={{ font: texto(600, 17) }}>{cuantos}</span>}
+            {!sinPrecios && <span style={{ flexBasis: '100%', font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>{estimadoNota ? 'Estimado, ' + estimadoNota.charAt(0).toLowerCase() + estimadoNota.slice(1) : 'Estimado de la compra'}</span>}
           </div>
         )}
+      </Encabezado>
 
-        {grupos.length === 0 && (
-          <Tarjeta style={{ padding: '28px 22px', textAlign: 'center' }}>
+      <Cuerpo>
+        {(grupos.length > 1 || comprados.length > 0) && (
+          <Chips>
+            <Chip activo={!activo && !verComprados} aria-pressed={!activo && !verComprados} onClick={() => setFiltro(null)}>Todo</Chip>
+            {grupos.map(g => <Chip key={g.id} activo={activo === g.id} aria-pressed={activo === g.id} onClick={() => setFiltro(g.id)}>{g.name}</Chip>)}
+            {comprados.length > 0 && <Chip activo={verComprados} aria-pressed={verComprados} onClick={() => setFiltro('comprados')}>Comprados {comprados.length}</Chip>}
+          </Chips>
+        )}
+
+        {grupos.length === 0 && !verComprados && (
+          <Tarjeta style={{ padding: `${alto(18, 3.2, 28)} 22px`, textAlign: 'center' }}>
             <div style={{ font: texto(600, 19) }}>No falta nada en casa</div>
-            <div style={{ font: texto(400, 16, 1.5), color: C.gris, margin: '6px 0 18px' }}>Agregá lo que haya que comprar, o escaneá el producto con el botón de abajo.</div>
+            <div style={{ font: texto(400, 16, 1.5), color: C.gris, margin: '6px 0 16px' }}>Agregá lo que haya que comprar, o escaneá el producto con el botón de abajo.</div>
             <BotonGrande onClick={onOpenAdd}><Icono n="mas" />Agregar insumo</BotonGrande>
           </Tarjeta>
         )}
 
-        {visibles.map(g => (
-          <section key={g.id} style={{ flex: 'none' }}>
-            <Subtitulo style={{ margin: '0 4px 10px' }}>
-              <InsigniaCat nombre={g.name} color={g.color} iniciales={g.initials} />
-              <span style={{ flex: 1 }}>{g.name}</span>
-              <span style={{ font: texto(400, 15), color: C.gris }}>{g.countLabel}</span>
-            </Subtitulo>
-            {gondola ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-                {g.items.map(it => <Mosaico key={it.id} it={it} color={g.color} />)}
-              </div>
-            ) : (
-              <Tarjeta style={{ padding: '4px 0' }}>
-                {g.items.map((it, i) => (
-                  <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hint}
-                    derecha={<div style={{ font: texto(600, 17), flex: 'none' }}>{it.qtyLabel}</div>} />
-                ))}
-              </Tarjeta>
-            )}
-          </section>
+        {!verComprados && visibles.length > 0 && (gondola ? (
+          <div style={{ flex: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))', gap: 8 }}>
+            {visibles.map(({ it, g }) => <Mosaico key={it.id} it={it} color={g.color} />)}
+          </div>
+        ) : (
+          <Tarjeta>
+            {visibles.map(({ it, g }, i) => (
+              <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hint} derecha={(
+                <>
+                  <span style={{ font: texto(600, 17), flex: 'none', marginRight: 6 }}>{it.qtyLabel}</span>
+                  <InsigniaCat nombre={g.name} color={g.color} iniciales={g.initials} lado={30} />
+                </>
+              )} />
+            ))}
+          </Tarjeta>
         ))}
 
-        {comprarDeNuevo.length > 0 && (
-          <section style={{ flex: 'none' }}>
-            <Subtitulo style={{ margin: '0 4px 10px' }}>Comprar de nuevo</Subtitulo>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {comprarDeNuevo.map(f => (
-                <Boton key={f.label} onClick={f.onAdd} style={{ minHeight: 46, padding: '6px 16px', borderRadius: 23, background: C.tarjeta, gap: 6, font: texto(500, 16) }}>
-                  <Icono n="mas" s={18} />{f.label}
-                </Boton>
-              ))}
-            </div>
-          </section>
+        {(verComprados || !grupos.length) && comprarDeNuevo.length > 0 && (
+          <Chips>
+            <span style={{ font: texto(500, 14, 1.2), color: C.gris, flex: 'none' }}>De nuevo</span>
+            {comprarDeNuevo.map(f => (
+              <Chip key={f.label} onClick={f.onAdd} etiqueta={'Volver a comprar ' + f.label}>
+                <Icono n="mas" s={18} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.label}</span>
+              </Chip>
+            ))}
+          </Chips>
         )}
-        <YaComprados items={comprados} abierto={verComprados} onToggle={() => setVerComprados(v => !v)} />
+        {verComprados && <YaComprados items={comprados} />}
       </Cuerpo>
     </>
   );

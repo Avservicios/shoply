@@ -1,6 +1,6 @@
 import { Boton, C, Campo, Hoja, Icono, Nota, texto } from '../ui.jsx';
 
-const usar = { minHeight: 54, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), flex: 'none', cursor: 'pointer' };
+const usar = { minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), flex: 'none', cursor: 'pointer' };
 const recuadro = { width: '100%', minHeight: 72, marginTop: 14, padding: '10px 14px', borderRadius: 20, background: C.fondo, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' };
 
 export default function StoreSheet({
@@ -37,7 +37,7 @@ export default function StoreSheet({
             <div style={{ font: texto(600, 16) }}>{geoNombre}</div>
             <Nota style={{ fontSize: 14 }}>{geoDetalle}</Nota>
           </div>
-          {onGeoUsar && <Boton onClick={onGeoUsar} style={{ ...usar, minHeight: 48 }}>Usar</Boton>}
+          {onGeoUsar && <Boton onClick={onGeoUsar} style={usar}>Usar</Boton>}
         </div>
       )}
     </Hoja>

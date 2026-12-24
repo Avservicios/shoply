@@ -43,13 +43,13 @@ export default class App extends React.Component {
       priceId: null, draft: '', compareId: null,
       addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
       scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null,
-      catsOpen: false, storesOpen: false, storeSheet: false, storeDraft: '',
+      storeSheet: false, storeDraft: '',
       geo: 'idle', geoName: '', geoDetalle: '', geoId: null, geoLat: null, geoLng: null,
       budgetText: null,
       recuperarAbierto: false, recuperarEnviado: false, recuperarEmail: '',
       nuevaPass1: '', nuevaPass2: '',
       invitando: false, inviteMsg: '',
-      miembrosOpen: false, miembros: null, miembrosError: '',
+      miembros: null, miembrosError: '',
       confirmar: null,
     };
   }
@@ -437,12 +437,10 @@ export default class App extends React.Component {
             pct={pct}
             restanteLabel={fmt(restante, MONEDA)}
             totalLabel={fmt(total, MONEDA)}
-            avanceNota={hechos + ' de ' + pendientesItems + ' en el carrito' + (sesionesHoy.length ? '. Hoy ya cerraste compras por ' + fmt(cerradoHoyTotal, MONEDA) : '')}
             avisoVisible={!!s.aviso}
             avisoTexto={s.aviso || ''}
             onCerrarAviso={() => self.setState({ aviso: null })}
             compraItems={s.items.filter(i => !i.locked).map(decorate)}
-            comprados={comprados}
             onCerrarCompra={() => {
               const compradas = s.items.filter(i => i.done && !i.locked && i.unitPrice != null);
               if (!compradas.length) {
@@ -489,9 +487,7 @@ export default class App extends React.Component {
 
         {s.tab === 'ajustes' && (
           <AjustesScreen
-            catsOpen={!!s.catsOpen}
             catsResumen={s.cats.length + (s.cats.length === 1 ? ' categoría' : ' categorías')}
-            onToggleCats={() => self.setState(st => ({ catsOpen: !st.catsOpen }))}
             catsEdit={s.cats.map(c => {
               const n = s.items.filter(i => i.cat === c.id).length;
               return {
@@ -508,9 +504,7 @@ export default class App extends React.Component {
               self.setState({ newCat: '' });
               self.guardar('addCat', { name: n, color }).then(() => self.refrescar());
             }}
-            storesOpen={!!s.storesOpen}
             storesResumen={s.stores.length + (s.stores.length === 1 ? ' comercio' : ' comercios')}
-            onToggleStores={() => self.setState(st => ({ storesOpen: !st.storesOpen }))}
             storesEdit={s.stores.map(st => ({
               name: st.name,
               onDelete: () => {
@@ -533,9 +527,8 @@ export default class App extends React.Component {
             onBudgetBlur={() => { self.setState({ budgetText: null }); self.guardar('setBudget', { monto: budget }); }}
             onBudgetUp={() => { self.setState({ budget: budget + 5000 }); self.guardar('setBudget', { monto: budget + 5000 }); }}
             onBudgetDown={() => { const v = Math.max(0, budget - 5000); self.setState({ budget: v }); self.guardar('setBudget', { monto: v }); }}
-            miembrosOpen={s.miembrosOpen}
             miembrosResumen={s.miembros ? s.miembros.length + (s.miembros.length === 1 ? ' persona' : ' personas') : ''}
-            onToggleMiembros={() => { if (!s.miembrosOpen) self.cargarMiembros(); self.setState({ miembrosOpen: !s.miembrosOpen }); }}
+            onAbrirMiembros={() => self.cargarMiembros()}
             miembrosError={s.miembrosError}
             miembros={s.miembros && s.miembros.map(m => ({
               email: m.email, soyYo: m.soy_yo, initials: ini(m.email),
@@ -560,7 +553,7 @@ export default class App extends React.Component {
                 self.setState({ invitando: false });
               }
             }}
-            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null, miembrosOpen: false }); }}
+            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null }); }}
           />
         )}
 

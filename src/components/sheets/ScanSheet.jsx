@@ -54,20 +54,21 @@ export default function ScanSheet({
     if (c.length >= 6) onDecoded(normalizarCodigo(c));
   };
 
+  const faltaNombre = !producto && !(nombreManual || '').trim();
   const claro = { font: texto(500, 16, 1.5), color: '#fff', textAlign: 'center' };
   return (
     <div role="dialog" aria-modal="true" aria-label="Escanear producto" style={{
       position: 'absolute', inset: 0, background: C.escena, zIndex: 60, display: 'flex', flexDirection: 'column', ...deslizar(open),
     }}>
-      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(env(safe-area-inset-top, 0px) + 16px) 20px 8px', color: '#fff' }}>
+      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(env(safe-area-inset-top, 0px) + 10px) 20px 4px', color: '#fff' }}>
         <h2 style={{ flex: 1, margin: 0, font: texto(700, 24, 1.25) }}>Escanear producto</h2>
         <BotonIcono n="cerrar" onClick={onClose} etiqueta="Cerrar" style={{ background: C.escenaBoton, color: '#fff' }} />
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', padding: '12px 20px' }}>
-        <div style={{ margin: 'auto', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', padding: '6px 20px' }}>
+        <div style={{ margin: 'auto', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'clamp(8px, 2dvh, 18px)' }}>
           {escaneando && (
-            <div style={{ width: '100%', height: 'clamp(190px, 33dvh, 270px)', flex: 'none', borderRadius: 28, position: 'relative', overflow: 'hidden', background: '#000' }}>
+            <div style={{ width: '100%', height: 'clamp(110px, 32dvh, 270px)', flex: 'none', borderRadius: 28, position: 'relative', overflow: 'hidden', background: '#000' }}>
               <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: camError ? 'none' : 'block' }} />
               {!camError && (
                 <>
@@ -98,7 +99,7 @@ export default function ScanSheet({
           {escaneando && (
             <form onSubmit={e => { e.preventDefault(); usarManual(); }} style={{ display: 'flex', gap: 8, width: '100%' }}>
               <Campo value={codigoManual} onChange={e => setCodigoManual(e.target.value)} inputMode="numeric" placeholder="Escribir código" style={{ flex: 1 }} />
-              <button type="submit" style={{ minHeight: 54, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), cursor: 'pointer' }}>Buscar</button>
+              <button type="submit" style={{ minHeight: 46, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), cursor: 'pointer' }}>Buscar</button>
             </form>
           )}
 
@@ -122,13 +123,16 @@ export default function ScanSheet({
                   <Campo value={nombreManual} onChange={onNombreManual} placeholder="Nombre del producto" autoFocus={!fuente} />
                 </>
               )}
-              <BotonGrande onClick={producto ? onAgregarEncontrado : onAgregarManual} style={{ marginTop: 16 }}>Agregar a la lista</BotonGrande>
+              <BotonGrande onClick={producto ? onAgregarEncontrado : onAgregarManual} disabled={faltaNombre}
+                style={{ marginTop: 16, ...(faltaNombre ? { background: C.pista, color: C.gris } : {}) }}>
+                {faltaNombre ? 'Poné el nombre' : 'Agregar a la lista'}
+              </BotonGrande>
             </div>
           )}
         </div>
       </div>
 
-      <div style={{ flex: 'none', padding: '8px 20px calc(env(safe-area-inset-bottom, 0px) + 20px)' }}>
+      <div style={{ flex: 'none', padding: '8px 20px calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
         <BotonGrande onClick={() => { setIntento(n => n + 1); onRetry(); }} style={{ background: C.escenaBoton, color: '#fff' }}>
           {escaneando ? 'Reiniciar cámara' : 'Escanear otro'}
         </BotonGrande>

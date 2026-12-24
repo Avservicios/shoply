@@ -135,16 +135,22 @@
   display: none;
 }
 
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 html, body {
   height: 100%;
   margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--escena);
   font-family: var(--fuente);
   -webkit-font-smoothing: antialiased;
 }
 
+/* Fija a la ventana visible: la página en sí nunca se desplaza, sólo una lista larga por dentro. */
 #root {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
   display: flex;
   justify-content: center;
 }
@@ -157,7 +163,7 @@ button { border: none; background: none; padding: 0; font: inherit; }
 .app-shell {
   width: 100%;
   max-width: 460px;
-  height: 100dvh;
+  height: 100%;
   background: var(--fondo);
   color: var(--texto);
   display: flex;
@@ -178,4 +184,32 @@ input::placeholder { color: var(--gris); opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* Tablets */
+@media (min-width: 700px) {
+  .app-shell { max-width: 680px; }
+}
+
+/* Teléfono acostado: pestañas al costado, resumen a la izquierda y lista a la derecha */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-shell {
+    max-width: none;
+    display: grid;
+    grid-template-columns: calc(84px + env(safe-area-inset-left, 0px)) minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto 1fr auto;
+  }
+  .app-shell > main:only-child { grid-column: 1 / -1; grid-row: 1 / -1; }
+  .app-shell > .pestanas {
+    grid-column: 1; grid-row: 1 / -1;
+    flex-direction: column; justify-content: space-between;
+    border-radius: 0 !important;
+    padding: 4px 4px 4px env(safe-area-inset-left, 0px) !important;
+  }
+  .pestanas > button { width: 100%; flex: 1 1 0 !important; min-height: 44px !important; }
+  .pestanas .escanear button { margin-top: 0 !important; width: 60px !important; height: 60px !important; }
+  .app-shell > .cab { grid-column: 2; grid-row: 1; border-radius: 0 0 24px 0; }
+  .app-shell > .resumen { grid-column: 2; grid-row: 2; }
+  .app-shell > .cuerpo { grid-column: 3; grid-row: 1 / -1; padding-right: max(16px, env(safe-area-inset-right, 0px)) !important; }
+  .app-shell > .pie { grid-column: 2; grid-row: 4; align-self: end; padding-bottom: 12px !important; }
 }
