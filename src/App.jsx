@@ -48,6 +48,7 @@ export default class App extends React.Component {
       recuperarAbierto: false, recuperarEnviado: false, recuperarEmail: '',
       nuevaPass1: '', nuevaPass2: '',
       invitando: false, inviteMsg: '',
+      miembrosOpen: false, miembros: null, miembrosError: '',
       confirmar: null,
     };
   }
@@ -138,6 +139,15 @@ export default class App extends React.Component {
     const n = await this.db.sincronizar();
     this.setState({ pendientes: this.db.pendientes() });
     if (n > 0 && this.state.hogarId) await this.refrescar(this.state.hogarId);
+  }
+
+  async cargarMiembros() {
+    try {
+      this.setState({ miembros: await this.db.miembros(this.state.hogarId), miembrosError: '' });
+    } catch (e) {
+      console.error('[miembros]', e);
+      this.setState({ miembrosError: navigator.onLine ? 'No pudimos cargar los miembros.' : 'Sin conexión: no podemos cargar los miembros.' });
+    }
   }
 
   budget() { return this.state.budget == null ? PRESUPUESTO_DEFAULT : this.state.budget; }
@@ -510,6 +520,14 @@ export default class App extends React.Component {
             onBudgetBlur={() => { self.setState({ budgetText: null }); self.guardar('setBudget', { monto: budget }); }}
             onBudgetUp={() => { self.setState({ budget: budget + 5000 }); self.guardar('setBudget', { monto: budget + 5000 }); }}
             onBudgetDown={() => { const v = Math.max(0, budget - 5000); self.setState({ budget: v }); self.guardar('setBudget', { monto: v }); }}
+            miembrosOpen={s.miembrosOpen}
+            miembrosResumen={s.miembros ? s.miembros.length + (s.miembros.length === 1 ? ' persona' : ' personas') : ''}
+            onToggleMiembros={() => { if (!s.miembrosOpen) self.cargarMiembros(); self.setState({ miembrosOpen: !s.miembrosOpen }); }}
+            miembrosError={s.miembrosError}
+            miembros={s.miembros && s.miembros.map(m => ({
+              email: m.email, soyYo: m.soy_yo, initials: ini(m.email),
+              detalle: (m.rol === 'dueño' ? 'Dueño de la casa' : 'Miembro') + ' · desde el ' + new Date(m.desde).toLocaleDateString('es-AR'),
+            }))}
             invitando={s.invitando}
             inviteMsg={s.inviteMsg}
             onInvitar={async () => {
@@ -529,7 +547,7 @@ export default class App extends React.Component {
                 self.setState({ invitando: false });
               }
             }}
-            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [] }); }}
+            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null, miembrosOpen: false }); }}
           />
         )}
 

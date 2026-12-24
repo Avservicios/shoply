@@ -43,6 +43,7 @@ export default function AjustesScreen({
   catsOpen, catsResumen, onToggleCats, catsEdit, newCat, onNewCat, onAddCat,
   storesOpen, storesResumen, onToggleStores, storesEdit, newStore, onNewStore, onAddStore,
   budgetInput, onBudgetType, onBudgetBlur, onBudgetUp, onBudgetDown,
+  miembrosOpen, miembrosResumen, onToggleMiembros, miembros, miembrosError,
   invitando, inviteMsg, onInvitar, onSalir,
 }) {
   return (
@@ -109,6 +110,26 @@ export default function AjustesScreen({
             >+</div>
           </div>
         </div>
+
+        <Seccion open={miembrosOpen} onToggle={onToggleMiembros} label="Miembros de la casa" resumen={miembrosResumen}>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
+            {(miembros || []).map(m => (
+              <div key={m.email} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderBottom: '1px solid rgba(0,0,0,.05)' }}>
+                <div style={{
+                  width: 30, height: 30, borderRadius: 999, background: '#3d4653', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', font: '600 10.5px/1 Poppins,sans-serif', color: '#fff', flex: 'none',
+                }}>{m.initials}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ font: '500 13px/1.3 Poppins,sans-serif', color: '#3d4653', wordBreak: 'break-word' }}>{m.email}{m.soyYo && ' (vos)'}</div>
+                  <div style={{ font: '400 10.5px/1.4 Poppins,sans-serif', color: '#8b8079' }}>{m.detalle}</div>
+                </div>
+              </div>
+            ))}
+            {(miembrosError || !miembros) && (
+              <div style={{ font: '400 11.5px/1.5 Poppins,sans-serif', color: '#8b8079' }}>{miembrosError || 'Cargando…'}</div>
+            )}
+          </div>
+        </Seccion>
 
         <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
           <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4' }}>Sumar a alguien</div>

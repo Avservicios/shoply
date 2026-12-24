@@ -65,6 +65,13 @@ export async function aceptarInvitacion(codigo) {
   return data; // hogarId
 }
 
+export async function miembros(hogarId) {
+  const c = await client();
+  const { data, error } = await c.rpc('miembros_hogar', { p_hogar: hogarId });
+  if (error) throw error;
+  return data || [];
+}
+
 export async function asegurarHogar(nombre) {
   const c = await client();
   // la última casa a la que se sumó: si aceptó una invitación, esa gana sobre la propia vacía
