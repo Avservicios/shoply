@@ -19,6 +19,8 @@ import ScanSheet from './components/sheets/ScanSheet.jsx';
 import UbicarSheet from './components/sheets/UbicarSheet.jsx';
 import ConvieneSheet from './components/sheets/ConvieneSheet.jsx';
 import CierreSheet from './components/sheets/CierreSheet.jsx';
+import { flushSync } from 'react-dom';
+import { escucharNavegacion } from './lib/navegar.js';
 import { animar, vibrar } from './lib/animar.js';
 import { Boton, C, texto } from './components/ui.jsx';
 import MapaSheet from './components/sheets/MapaSheet.jsx';
@@ -83,6 +85,19 @@ export default class App extends React.Component {
     this.volviendo = false;
     window.addEventListener('popstate', this.alVolver);
     document.addEventListener('visibilitychange', this.alOcultar);
+    this.dejarDeEscuchar = escucharNavegacion({
+      libre: () => this.state.fase === 'ok' && this.capas({ ...this.state, tab: 'lista', ajuste: null }).length === 0,
+      vecina: lado => {
+        if (this.state.ajuste) return lado < 0 ? 'volver' : null; // adentro de un ajuste, a la derecha vuelve
+        const t = TAB_DEFS[TAB_DEFS.findIndex(x => x[0] === this.state.tab) + lado];
+        return t ? t[0] : null;
+      },
+      ir: (destino, lado) => {
+        this.entrada = lado * window.innerWidth * 0.4;
+        flushSync(() => this.setState(destino === 'volver' ? { ajuste: null } : { tab: destino }));
+        this.entrada = 0;
+      },
+    });
     this.sincronizarHistorial();
     this.desuscribirAuth = await this.db.alCambiarAuth(event => {
       if (event === 'PASSWORD_RECOVERY') this.setState({ fase: 'nuevaPassword', authError: '' });
@@ -109,6 +124,7 @@ export default class App extends React.Component {
 
   componentWillUnmount() {
     this._mounted = false;
+    this.dejarDeEscuchar();
     window.removeEventListener('popstate', this.alVolver);
     document.removeEventListener('visibilitychange', this.alOcultar);
     clearTimeout(this.relojQuitado);
@@ -154,12 +170,13 @@ export default class App extends React.Component {
   componentDidUpdate(_, antes) {
     this.sincronizarHistorial();
     if (antes.tab !== this.state.tab && antes.fase === 'ok' && !this.state.ajuste) this.entrarPantalla(antes.tab);
+    else if (this.entrada && antes.ajuste !== this.state.ajuste) this.entrarPantalla(antes.tab);
   }
 
-  // La pantalla nueva entra desde el lado del ícono que se tocó.
+  // La pantalla nueva entra desde el lado del ícono que se tocó, o siguiendo al dedo si se deslizó.
   entrarPantalla(desde) {
     const lugar = id => TAB_DEFS.findIndex(t => t[0] === id);
-    const dx = lugar(this.state.tab) > lugar(desde) ? 24 : -24;
+    const dx = this.entrada || (lugar(this.state.tab) > lugar(desde) ? 24 : -24);
     document.querySelectorAll('.app-shell > :is(.cuerpo, .resumen, .pie)').forEach(el =>
       animar(el, [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], 260));
     document.querySelectorAll('.app-shell > .cab > *').forEach(el => animar(el, [{ opacity: 0 }, { opacity: 1 }], 260));

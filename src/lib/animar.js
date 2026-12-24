@@ -1,8 +1,8 @@
 // Movimientos cortos de la interfaz. Todos se apagan si el celular pide menos animaciones.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-const SUAVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const quieto = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const SUAVE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+export const quieto = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function animar(el, cuadros, ms, opciones) {
   if (!el || !el.animate || quieto()) return null;
@@ -48,9 +48,9 @@ export function useReacomodo(clave) {
   return ref;
 }
 
-const BORDE = 24;     // el borde de la pantalla es del gesto "atrás" del teléfono
+export const BORDE = 24;     // el borde de la pantalla es del gesto "atrás" del teléfono
 const ALCANZA = 0.36; // fracción del ancho que hay que correrlo
-const TIRON = 0.5;    // o soltarlo con esta velocidad (px/ms)
+export const TIRON = 0.5;    // o soltarlo con esta velocidad (px/ms)
 
 // Correr un producto con el dedo: a la derecha lo tilda, a la izquierda lo quita.
 export function useDeslizar(onDerecha, onIzquierda) {
