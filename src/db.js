@@ -114,7 +114,7 @@ export async function cargar(hogarId) {
     // null: la base todavía no tiene corrido supabase/comunidad.sql
     comparte: hg.data && 'comparte_precios' in hg.data ? hg.data.comparte_precios : null,
     cats: (cats.data || []).map(x => ({ id: x.id, name: x.nombre, color: x.color })),
-    stores: (coms.data || []).filter(x => !x.archivado).map(x => ({ id: x.id, name: x.nombre, localId: x.local_id || null })),
+    stores: (coms.data || []).filter(x => !x.archivado).map(x => ({ id: x.id, name: x.nombre, localId: x.local_id || null, lat: x.lat, lng: x.lng })),
     items: (items.data || []).map(x => {
       const compra = x.compra_id ? (compras.data || []).find(k => k.id === x.compra_id) : null;
       return {
@@ -156,9 +156,10 @@ const OPS = {
   addStore: async (c, p) => {
     const r = await c.from('comercios').insert({ hogar_id: p.hogarId, nombre: p.name, lat: p.lat, lng: p.lng });
     // el nombre ya existe: si estaba archivado, vuelve
-    if (r.error && r.error.code === '23505') return c.from('comercios').update({ archivado: false }).eq('hogar_id', p.hogarId).eq('nombre', p.name);
+    if (r.error && r.error.code === '23505') return c.from('comercios').update({ archivado: false, ...(p.lat != null && { lat: p.lat, lng: p.lng }) }).eq('hogar_id', p.hogarId).eq('nombre', p.name);
     return r;
   },
+  moverStore: (c, p) => c.from('comercios').update({ lat: p.lat, lng: p.lng }).eq('id', p.id),
   // con compras no se puede borrar sin perder el historial: se archiva (supabase/arreglos.sql)
   delStore: async (c, p) => {
     const r = await c.from('comercios').delete().eq('id', p.id);
@@ -268,23 +269,13 @@ export const vincularLocal = (hogarId, comercio, pos, nombre, local) => rpc('vin
 });
 
 // precisa: exige el GPS, para no ubicar un comercio a varias cuadras
-export async function ubicacion(precisa = false) {
+export async function ubicacion(precisa = false, gps = precisa) {
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(Object.assign(new Error('sin geolocalización'), { code: 2 }));
     navigator.geolocation.getCurrentPosition(
       p => (precisa && p.coords.accuracy > 150
         ? rej(Object.assign(new Error('ubicación imprecisa'), { code: 'imprecisa' }))
         : res({ lat: p.coords.latitude, lng: p.coords.longitude })),
-      e => rej(e), { timeout: precisa ? 15000 : 8000, enableHighAccuracy: precisa });
+      e => rej(e), { timeout: gps ? 15000 : 8000, enableHighAccuracy: gps });
   });
-}
-export async function comerciosCerca(hogarId, lat, lng) {
-  const c = await client();
-  const { data } = await c.from('comercios').select('*').eq('hogar_id', hogarId).not('lat', 'is', null);
-  const R = 6371000;
-  return (data || []).filter(x => !x.archivado).map(x => {
-    const dLat = (x.lat - lat) * Math.PI / 180, dLng = (x.lng - lng) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(x.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-    return { id: x.id, name: x.nombre, metros: Math.round(2 * R * Math.asin(Math.sqrt(a))) };
-  }).sort((a, b) => a.metros - b.metros);
 }

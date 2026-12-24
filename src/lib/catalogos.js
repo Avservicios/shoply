@@ -2,13 +2,13 @@
 // código: nada de la casa, la cuenta ni la ubicación.
 const ESPERA_MS = 6000;
 
-async function pedir(url) {
+export async function pedir(url) {
   const corte = new AbortController();
   const t = setTimeout(() => corte.abort(), ESPERA_MS);
   try { return await (await fetch(url, { signal: corte.signal })).json(); } finally { clearTimeout(t); }
 }
 
-const limpiar = t => (t || '').replace(/\s+/g, ' ').trim();
+export const limpiar = t => (t || '').replace(/\s+/g, ' ').trim();
 
 // Precios Claros: productos de supermercados argentinos. No es una API documentada,
 // así que puede cambiar. Exige una ubicación: va fija el centro de Buenos Aires.

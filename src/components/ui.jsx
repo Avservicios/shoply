@@ -32,6 +32,7 @@ const TRAZOS = {
   abajo: <path d="M6 9l6 6 6-6" />,
   codigo: <path d="M4 6v12M8 6v12M11 6v12M15 6v12M20 6v12" />,
   pin: <><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
+  mira: <><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></>,
   borrar: <><path d="M9 5h11v14H9l-6-7z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>,
   tacho: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   hoja: <><path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z" /><path d="M5 19l8-8" /></>,

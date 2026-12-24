@@ -19,7 +19,7 @@ export function useArrastre(onClose) {
     };
     const inicio = e => {
       g = null;
-      if (e.touches.length !== 1 || conScroll(e.target)) return;
+      if (e.touches.length !== 1 || conScroll(e.target) || e.target.closest('[data-sin-arrastre]')) return;
       const t = e.touches[0];
       g = { x: t.clientX, y: t.clientY, dy: 0, activo: false, ultY: t.clientY, ultT: e.timeStamp, t0: e.timeStamp, v: 0 };
     };

@@ -229,6 +229,19 @@ input::placeholder { color: var(--gris); opacity: 1; }
 .escanear button:active { transform: scale(.9); }
 .escanear button:active svg { transform: scaleY(.5); }
 
+/* Mapa */
+.leaflet-container { background: var(--fondo) !important; font: 400 12px/1.4 var(--fuente) !important; touch-action: none; }
+.leaflet-container .leaflet-control-attribution { background: var(--tarjeta) !important; color: var(--gris) !important; padding: 1px 6px; border-radius: 8px 0 0 0; }
+.leaflet-container .leaflet-control-attribution a { color: var(--gris) !important; }
+[data-modo='oscuro'] .calles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.85); }
+.yo { fill: #1f6feb; fill-opacity: 1; stroke: #fff; stroke-width: 3; stroke-opacity: 1; }
+.pin { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.pin > span { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tarjeta); color: var(--texto); border: 1.5px solid var(--borde); box-shadow: 0 2px 6px rgba(20,25,32,.28); transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1); }
+.pin.propio > span { background: var(--activo); color: var(--sobreActivo); border-color: var(--activo); }
+.pin.elegido > span { background: var(--acento); color: var(--sobreAcento); border-color: var(--sobreAcento); transform: scale(1.3); }
+.mira { position: absolute; z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -88%); color: var(--acentoTexto); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.mira path { fill: var(--tarjeta); }
+
 /* "Quitaste…": flota arriba de la barra sin mover la pantalla */
 .quitado { position: relative; z-index: 3; flex: none; height: 0; }
 .quitado > div { position: absolute; left: 16px; right: 16px; bottom: 30px; }

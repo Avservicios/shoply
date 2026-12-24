@@ -21,6 +21,8 @@ import ConvieneSheet from './components/sheets/ConvieneSheet.jsx';
 import CierreSheet from './components/sheets/CierreSheet.jsx';
 import { animar, vibrar } from './lib/animar.js';
 import { Boton, C, texto } from './components/ui.jsx';
+import MapaSheet from './components/sheets/MapaSheet.jsx';
+import { metros, plano } from './lib/locales.js';
 import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 
 const MONEDA = '$';
@@ -33,7 +35,7 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
 const SIN_PRECIOS = { estado: '', filas: [] };
-const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null };
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false };
 
 export default class App extends React.Component {
   constructor(p) {
@@ -55,7 +57,7 @@ export default class App extends React.Component {
       addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
       scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null, scanCat: null,
       storeSheet: false, storeDraft: '',
-      geo: 'idle', geoName: '', geoDetalle: '', geoId: null, geoLat: null, geoLng: null,
+      mapa: false,
       budgetText: null,
       recuperarAbierto: false, recuperarEnviado: false, recuperarEmail: '',
       nuevaPass1: '', nuevaPass2: '',
@@ -124,7 +126,7 @@ export default class App extends React.Component {
     return [
       s.tab !== 'lista' && { tab: 'lista' },
       s.ajuste && { ajuste: null },
-      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen) && CERRAR_HOJAS,
+      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen || s.mapa) && CERRAR_HOJAS,
       s.scan && { scan: false },
       s.ubicarId && { ubicarId: null },
       s.confirmar && { confirmar: null },
@@ -198,13 +200,14 @@ export default class App extends React.Component {
       console.error('[refrescar]', err); // sin señal: queda lo que ya está en pantalla
       return;
     }
-    this.setState(st => ({
+    // termina recién cuando la pantalla tiene los datos: quien espera a refrescar() lee this.state
+    await new Promise(listo => this.setState(st => ({
       hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items.filter(i => !this.ocultos.has(i.id)), sessions: e.sessions, comparte: e.comparte,
       budget: st.budget == null ? e.presupuesto : st.budget,
       store: st.store && e.stores.some(x => x.id === st.store) ? st.store : (e.stores[0] ? e.stores[0].id : null),
       addCat: st.addCat && e.cats.some(c => c.id === st.addCat) ? st.addCat : (e.cats[0] ? e.cats[0].id : null),
       fase: 'ok',
-    }));
+    }), listo));
   }
 
   async guardar(nombre, params) {
@@ -424,6 +427,32 @@ export default class App extends React.Component {
     }
     await Promise.all(envios);
     if (navigator.onLine) this.refrescar();
+  }
+
+  // Local elegido en el mapa: usa el comercio de la casa que ya sea ese, o lo agrega.
+  async elegirLocal(l) {
+    const { stores } = this.state, pos = { lat: l.lat, lng: l.lng };
+    const usar = id => { this.setState({ store: id, mapa: false }); return true; };
+    if (l.propio) return usar(l.propio);
+    const llamado = n => stores.find(x => plano(x.name) === plano(n));
+    const otro = x => x && x.lat != null && metros(x, l) > 150; // otra sucursal con el mismo nombre
+    const base = l.nombre + (l.calle && otro(llamado(l.nombre)) ? ' ' + l.calle : '');
+    let nombre = base, st = llamado(nombre);
+    for (let n = 2; otro(st); n++) { nombre = base + ' ' + n; st = llamado(nombre); }
+    if ((!st || st.lat == null) && !navigator.onLine) return false;
+    const r = !st ? await this.guardar('addStore', { name: nombre, ...pos })
+      : st.lat == null ? await this.guardar('moverStore', { id: st.id, ...pos }) : null;
+    if (r && (r.rechazado || r.encolado) && !st) return false;
+    if (r && !r.encolado) await this.refrescar();
+    if (!st) st = this.state.stores.find(x => x.name === nombre);
+    if (!st) return false;
+    usar(st.id);
+    if (this.state.comparte && !st.localId && l.tipo) {
+      // es un local público del mapa: queda listo para comparar precios. Los nombres escritos a mano no se comparten solos.
+      this.db.vincularLocal(this.state.hogarId, st.id, pos, l.nombre.slice(0, 60), null)
+        .then(() => this.refrescar()).catch(e => console.error('[vincular]', e));
+    }
+    return true;
   }
 
   async quitarComercio(st) {
@@ -731,7 +760,7 @@ export default class App extends React.Component {
     const catEscaneo = s.cats.some(c => c.id === s.scanCat) ? s.scanCat : catSugerida;
 
     if (s.resumen) this.ultimoResumen = s.resumen; // sigue a la vista mientras la ventana baja
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene || s.resumen);
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene || s.resumen || s.mapa);
     const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
     return (
@@ -755,7 +784,7 @@ export default class App extends React.Component {
           <ComprandoScreen
             presupuestoMonto={fmt(budget, MONEDA)}
             comercioActual={storeName(s.stores, s.store)}
-            onOpenStoreSheet={() => self.setState({ storeSheet: true, geo: 'idle', storeDraft: '' })}
+            onOpenStoreSheet={() => self.setState({ storeSheet: true, storeDraft: '' })}
             excedido={excedido}
             pct={pct}
             restanteLabel={fmt(restante, MONEDA)}
@@ -916,34 +945,15 @@ export default class App extends React.Component {
               if (nuevo) self.setState({ store: nuevo.id });
             });
           }}
-          geoIdle={s.geo !== 'buscando' && s.geo !== 'listo'}
-          geoBuscando={s.geo === 'buscando'}
-          geoListo={s.geo === 'listo'}
-          onGeo={async () => {
-            self.setState({ geo: 'buscando' });
-            try {
-              const pos = await self.db.ubicacion();
-              const cerca = await self.db.comerciosCerca(s.hogarId, pos.lat, pos.lng);
-              if (cerca.length) {
-                self.setState({ geo: 'listo', geoName: cerca[0].name, geoId: cerca[0].id, geoDetalle: 'A ' + cerca[0].metros + ' m de tu ubicación' });
-              } else {
-                self.setState({ geo: 'listo', geoName: 'Comercio nuevo acá', geoId: null, geoLat: pos.lat, geoLng: pos.lng, geoDetalle: 'Ninguno guardado cerca · se crea con tu ubicación' });
-              }
-            } catch (e) {
-              self.setState({ geo: 'listo', geoName: 'No pudimos ubicarte', geoId: null, geoLat: null, geoLng: null, geoDetalle: 'Revisá el permiso de ubicación y probá de nuevo' });
-            }
-          }}
-          geoNombre={s.geoName || ''}
-          geoDetalle={s.geoDetalle || ''}
-          onGeoUsar={!s.geoId && s.geoLat == null ? null : () => {
-            if (s.geoId) { self.setState({ store: s.geoId, storeSheet: false, geo: 'idle' }); return; }
-            const n = s.geoName; if (!n) return;
-            self.setState({ storeSheet: false, geo: 'idle' });
-            self.guardar('addStore', { name: n, lat: s.geoLat, lng: s.geoLng }).then(() => self.refrescar()).then(() => {
-              const nuevo = self.state.stores.find(x => x.name === n);
-              if (nuevo) self.setState({ store: nuevo.id });
-            });
-          }}
+          onMapa={() => self.setState({ storeSheet: false, mapa: true })}
+          onClose={onCloseSheets}
+        />
+
+        <MapaSheet
+          open={s.mapa}
+          propios={s.stores.filter(st => st.lat != null && st.lng != null).map(st => ({ id: st.id, nombre: st.name, lat: st.lat, lng: st.lng }))}
+          onUbicacion={() => self.db.ubicacion(false, true)}
+          onElegir={l => self.elegirLocal(l)}
           onClose={onCloseSheets}
         />
 
