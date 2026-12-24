@@ -1,5 +1,8 @@
 // Piezas visuales compartidas por todas las pantallas.
+import { useLayoutEffect, useRef } from 'react';
+import { useDeslizar, useReacomodo } from '../lib/animar.js';
 import { useArrastre } from '../lib/arrastre.js';
+import { fmt } from '../lib/format.js';
 
 // Cada color es una variable de styles.css, así cambia con el tema y el modo.
 export const C = Object.fromEntries([
@@ -18,9 +21,9 @@ const FILA = alto(48, 7.8, 70);
 const DOS_RENGLONES = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' };
 
 const TRAZOS = {
-  lista: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
+  lista: <><path d="M9 6h11" /><path d="M9 12h11" /><path d="M9 18h11" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
   carro: <><path d="M3 4h2.5l2.2 11h10l2-8H6.3" /><circle cx="9" cy="19.5" r="1.4" /><circle cx="16.5" cy="19.5" r="1.4" /></>,
-  gasto: <path d="M5 20V11M12 20V4M19 20v-6" />,
+  gasto: <><path d="M5 20V11" /><path d="M12 20V4" /><path d="M19 20v-6" /></>,
   ajustes: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   mas: <path d="M12 5v14M5 12h14" />,
   menos: <path d="M5 12h14" />,
@@ -30,6 +33,7 @@ const TRAZOS = {
   codigo: <path d="M4 6v12M8 6v12M11 6v12M15 6v12M20 6v12" />,
   pin: <><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
   borrar: <><path d="M9 5h11v14H9l-6-7z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>,
+  tacho: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   hoja: <><path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z" /><path d="M5 19l8-8" /></>,
   caja: <><path d="M4 8l8-4 8 4v8l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8" /></>,
   botella: <><path d="M10 3h4v4l2 3v11H8V10l2-3z" /><path d="M8 14h8" /></>,
@@ -119,14 +123,14 @@ export function Cuerpo({ children, conPie }) {
   );
 }
 
-export function Tarjeta({ children, style, className }) {
-  return <div className={className} style={{ background: C.tarjeta, borderRadius: 24, flex: 'none', boxShadow: C.sombra, ...style }}>{children}</div>;
+export function Tarjeta({ children, style, className, marco }) {
+  return <div ref={marco} className={className} style={{ background: C.tarjeta, borderRadius: 24, flex: 'none', boxShadow: C.sombra, ...style }}>{children}</div>;
 }
 
-export function Barra({ pct, color = C.acento, alto = 12, fondo = C.pista }) {
+export function Barra({ pct, color = C.acento, alto = 12, fondo = C.pista, crece }) {
   return (
     <div style={{ height: alto, borderRadius: alto / 2, background: fondo, overflow: 'hidden', boxShadow: C.hundido }}>
-      <div style={{ width: Math.min(100, Math.max(0, pct)) + '%', height: '100%', borderRadius: alto / 2, background: color, transition: 'width 300ms ease' }} />
+      <div className={crece == null ? undefined : 'crece'} style={{ animationDelay: crece == null ? undefined : crece * 70 + 'ms', width: Math.min(100, Math.max(0, pct)) + '%', height: '100%', borderRadius: alto / 2, background: color, transition: 'width 300ms ease' }} />
     </div>
   );
 }
@@ -158,15 +162,58 @@ export function GrillaCats({ cats }) {
   );
 }
 
+// Importe que llega contando a su valor nuevo.
+export function Monto({ children: t }) {
+  const ref = useRef(null);
+  const previo = useRef(t);
+  useLayoutEffect(() => {
+    const n = x => parseInt(String(x).replace(/\D/g, ''), 10);
+    const de = n(previo.current), a = n(t);
+    previo.current = t;
+    if (de === a || isNaN(de) || isNaN(a) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const nodo = ref.current.firstChild, inicio = performance.now();
+    let cuadro = requestAnimationFrame(function paso(ahora) {
+      const k = Math.min(1, Math.max(0, (ahora - inicio) / 420));
+      nodo.nodeValue = k === 1 ? t : fmt(de + (a - de) * (1 - (1 - k) ** 3));
+      if (k < 1) cuadro = requestAnimationFrame(paso);
+    });
+    return () => cancelAnimationFrame(cuadro);
+  }, [t]);
+  return <span ref={ref} style={{ fontVariantNumeric: 'tabular-nums' }}>{t}</span>;
+}
+
+const Marca = ({ si }) => <span aria-hidden="true" className="marca" data-si={si ? '' : undefined}><Icono n="ok" s={18} w={3} /></span>;
+
+// Lo que se ve detrás de un producto al correrlo con el dedo. El tilde y "Quitar de la lista" hacen lo mismo sin gesto.
+export function Deslizable({ it, fila, radio, children }) {
+  const ref = useDeslizar(it.onToggle, it.onQuitar);
+  return (
+    <div data-id={it.id} data-fila={fila ? '1' : undefined} className="desliza" style={{ position: 'relative', borderRadius: radio }}>
+      <div aria-hidden="true" className="tras" style={{ background: it.done ? C.activo : C.acento, color: it.done ? C.sobreActivo : C.sobreAcento, borderRadius: radio }}><span><Icono n="ok" s={22} w={3} />{fila && (it.done ? 'Destildar' : 'Tildar')}</span></div>
+      <div aria-hidden="true" className="tras" style={{ background: C.error, color: C.tarjeta, borderRadius: radio, justifyContent: 'flex-end' }}><span>{fila && 'Quitar'}<Icono n="tacho" s={22} /></span></div>
+      <div ref={ref} style={{ position: 'relative', height: '100%', touchAction: 'pan-y' }}>{children}</div>
+    </div>
+  );
+}
+
+// Tarjeta con filas de productos que se reacomodan solas.
+export function ListaProductos({ clave = '', children }) {
+  return <Tarjeta marco={useReacomodo(clave)} style={{ position: 'relative', overflow: 'hidden' }}>{children}</Tarjeta>;
+}
+export function GrillaProductos({ clave = '', children }) {
+  return <div ref={useReacomodo(clave)} style={{ position: 'relative', flex: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))', gap: 8 }}>{children}</div>;
+}
+
 // Fila de producto: tilde a la izquierda, detalle al tocar el nombre, dato a la derecha.
 export function FilaProducto({ it, detalle, derecha, primera }) {
   return (
+    <Deslizable it={it} fila>
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: FILA, padding: '0 14px 0 6px', borderTop: primera ? 'none' : `1px solid ${C.linea}` }}>
       <Boton onClick={it.onToggle} etiqueta={(it.done ? 'Destildar ' : 'Tildar ') + it.name} aria-pressed={it.done} style={{ width: 46, height: 46, flex: 'none' }}>
         <span style={{
           width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: it.done ? C.acento : 'transparent', border: it.done ? 'none' : `2px solid ${C.borde}`, color: C.sobreAcento, boxShadow: it.done ? C.relieve : C.hundido,
-        }}>{it.done && <Icono n="ok" s={18} w={3} />}</span>
+          background: it.done ? C.acento : 'transparent', border: it.done ? 'none' : `2px solid ${C.borde}`, color: C.sobreAcento, boxShadow: it.done ? C.relieve : C.hundido, transition: 'background 180ms ease',
+        }}><Marca si={it.done} /></span>
       </Boton>
       <button type="button" onClick={it.onCompare} style={{ flex: 1, minWidth: 0, minHeight: 46, textAlign: 'left', cursor: 'pointer', color: C.texto, padding: '4px 0' }}>
         <span style={{ ...DOS_RENGLONES, font: texto(600, 17, 1.25), overflowWrap: 'anywhere' }}>{it.name}</span>
@@ -174,17 +221,19 @@ export function FilaProducto({ it, detalle, derecha, primera }) {
       </button>
       {derecha}
     </div>
+    </Deslizable>
   );
 }
 
 // Mosaico del tema Góndola: tocarlo tilda; la cantidad abre el detalle.
 export function Mosaico({ it, color }) {
   return (
-    <div style={{ position: 'relative', borderRadius: 26, background: it.done ? C.acento : `color-mix(in srgb, ${color} ${C.mezcla}, ${C.tarjeta})`, color: it.done ? C.sobreAcento : C.texto, boxShadow: C.sombra }}>
+    <Deslizable it={it} radio={26}>
+    <div style={{ position: 'relative', height: '100%', transition: 'background 200ms ease, color 200ms ease', borderRadius: 26, background: it.done ? C.acento : `color-mix(in srgb, ${color} ${C.mezcla}, ${C.tarjeta})`, color: it.done ? C.sobreAcento : C.texto, boxShadow: C.sombra }}>
       <button type="button" onClick={it.onToggle} aria-pressed={it.done} aria-label={(it.done ? 'Destildar ' : 'Tildar ') + it.name}
         style={{ width: '100%', height: '100%', minHeight: alto(82, 15, 144), padding: '43px 14px 8px', borderRadius: 26, textAlign: 'left', cursor: 'pointer', color: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
         <span style={{ position: 'absolute', left: 12, top: 11, width: 30, height: 30, borderRadius: '50%', border: '2px solid currentColor', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {it.done && <Icono n="ok" s={18} w={3} />}
+          <Marca si={it.done} />
         </span>
         <span style={{ ...DOS_RENGLONES, font: texto(700, it.name.length > 22 ? 16 : 20, 1.15), overflowWrap: 'anywhere' }}>{it.name}</span>
         <span style={{ font: texto(500, 14, 1.25), marginTop: 2 }}>{it.hint}</span>
@@ -194,6 +243,7 @@ export function Mosaico({ it, color }) {
         {it.qtyLabel}
       </Boton>
     </div>
+    </Deslizable>
   );
 }
 

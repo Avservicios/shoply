@@ -1,6 +1,6 @@
 import ComprandoGondola from './ComprandoGondola.jsx';
 import { useApariencia } from '../../lib/tema.js';
-import { Aviso, Barra, Boton, BotonGrande, C, Cuerpo, Encabezado, FilaProducto, Icono, Pie, Tarjeta, alto, texto } from '../ui.jsx';
+import { Aviso, Barra, Boton, BotonGrande, C, Cuerpo, Encabezado, FilaProducto, Icono, ListaProductos, Monto, Pie, Tarjeta, alto, texto } from '../ui.jsx';
 
 export default function ComprandoScreen(props) {
   return useApariencia().tema === 'gondola' ? <ComprandoGondola {...props} /> : <ComprandoShoply {...props} />;
@@ -20,13 +20,13 @@ function ComprandoShoply({
         </Boton>
         <div style={{ textAlign: 'right', flex: 'none' }}>
           <h1 style={{ margin: 0, font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>{excedido ? 'Te pasaste' : 'Te quedan'}</h1>
-          <div style={{ font: texto(700, 34, 1.15), fontSize: 'clamp(24px, min(8.6vw, 6.5dvh), 36px)', letterSpacing: '-1px', color: pct > 90 ? C.cabAlerta : C.sobreCab }}>{restanteLabel}</div>
+          <div style={{ font: texto(700, 34, 1.15), fontSize: 'clamp(24px, min(8.6vw, 6.5dvh), 36px)', letterSpacing: '-1px', color: pct > 90 ? C.cabAlerta : C.sobreCab }}><Monto>{restanteLabel}</Monto></div>
         </div>
       </Encabezado>
 
       <Tarjeta className="resumen" style={{ margin: '-24px 16px 0', padding: '10px 18px 14px', boxShadow: '0 6px 18px rgba(20,25,32,.14)', position: 'relative', zIndex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 10px', font: texto(600, 16), marginBottom: 6 }}>
-          <span>Gastado {totalLabel}</span>
+          <span>Gastado <Monto>{totalLabel}</Monto></span>
           <span style={{ color: C.gris, fontWeight: 400 }}>de {presupuestoMonto}</span>
         </div>
         <Barra pct={pct} color={excedido ? C.error : C.acento} alto={10} />
@@ -40,7 +40,7 @@ function ComprandoShoply({
             <div style={{ font: texto(400, 16, 1.5), color: C.gris, marginTop: 6 }}>Lo que agregues a la lista aparece acá.</div>
           </Tarjeta>
         ) : (
-          <Tarjeta>
+          <ListaProductos>
             {compraItems.map((it, i) => (
               <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hintCompra}
                 derecha={(
@@ -50,7 +50,7 @@ function ComprandoShoply({
                   </Boton>
                 )} />
             ))}
-          </Tarjeta>
+          </ListaProductos>
         )}
       </Cuerpo>
       {compraItems.length > 0 && <Pie><BotonGrande onClick={onCerrarCompra}>Cerrar compra</BotonGrande></Pie>}

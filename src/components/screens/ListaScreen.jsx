@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApariencia } from '../../lib/tema.js';
-import { Boton, BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Nota, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
+import { Boton, BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, GrillaProductos, Icono, InsigniaCat, ListaProductos, Monto, Mosaico, Nota, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
 
 export default function ListaScreen({ estimado, estimadoNota, cobertura, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd, onConviene }) {
   const gondola = useApariencia().tema === 'gondola';
@@ -21,7 +21,7 @@ export default function ListaScreen({ estimado, estimadoNota, cobertura, porComp
         {porComprar > 0 && (onConviene ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
             <div style={{ minWidth: 0 }}>
-              {!sinPrecios && <div style={{ font: texto(700, gondola ? 22 : 28, 1.2) }}>{estimado}</div>}
+              {!sinPrecios && <div style={{ font: texto(700, gondola ? 22 : 28, 1.2) }}><Monto>{estimado}</Monto></div>}
               <div style={{ font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>
                 {[!gondola && cuantos, sinPrecios ? 'sin precios cargados' : cobertura || 'estimado'].filter(Boolean).join(' · ')}
               </div>
@@ -32,7 +32,7 @@ export default function ListaScreen({ estimado, estimadoNota, cobertura, porComp
           </div>
         ) : (
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 12px', marginTop: 2 }}>
-            <span style={{ font: sinPrecios ? texto(500, 16) : texto(700, gondola ? 22 : 28, 1.25) }}>{sinPrecios ? 'Todavía no hay precios cargados' : estimado}</span>
+            <span style={{ font: sinPrecios ? texto(500, 16) : texto(700, gondola ? 22 : 28, 1.25) }}>{sinPrecios ? 'Todavía no hay precios cargados' : <Monto>{estimado}</Monto>}</span>
             {!gondola && <span style={{ font: texto(600, 17) }}>{cuantos}</span>}
             {!sinPrecios && <span style={{ flexBasis: '100%', font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>{estimadoNota ? 'Estimado, ' + estimadoNota.charAt(0).toLowerCase() + estimadoNota.slice(1) : 'Estimado de la compra'}</span>}
           </div>
@@ -57,11 +57,11 @@ export default function ListaScreen({ estimado, estimadoNota, cobertura, porComp
         )}
 
         {!verComprados && visibles.length > 0 && (gondola ? (
-          <div style={{ flex: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))', gap: 8 }}>
+          <GrillaProductos clave={activo}>
             {visibles.map(({ it, g }) => <Mosaico key={it.id} it={it} color={g.color} />)}
-          </div>
+          </GrillaProductos>
         ) : (
-          <Tarjeta>
+          <ListaProductos clave={activo}>
             {visibles.map(({ it, g }, i) => (
               <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hint} derecha={(
                 <>
@@ -70,7 +70,7 @@ export default function ListaScreen({ estimado, estimadoNota, cobertura, porComp
                 </>
               )} />
             ))}
-          </Tarjeta>
+          </ListaProductos>
         ))}
 
         {(verComprados || !grupos.length) && comprarDeNuevo.length > 0 && (

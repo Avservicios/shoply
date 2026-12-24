@@ -97,6 +97,9 @@ export async function cargar(hogarId) {
     c.from('compras').select('*').eq('hogar_id', hogarId).order('fecha', { ascending: false }),
     c.from('v_ultimo_precio').select('*').eq('hogar_id', hogarId),
   ]);
+  // sin esto, una lectura fallida se vería como una casa vacía (y pisaría la copia guardada)
+  const falla = [hg, cats, coms, items, compras, precios].find(r => r.error);
+  if (falla) throw falla.error;
   const mapaPrecios = {};
   const archivados = new Set((coms.data || []).filter(x => x.archivado).map(x => x.id));
   const nombreCom = id => ((coms.data || []).find(k => k.id === id) || {}).nombre || '—';

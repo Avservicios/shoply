@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { iniciarEscaneo, normalizarCodigo } from '../../lib/escaner.js';
 import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Nota, Tirador, deslizar, texto } from '../ui.jsx';
 import MejoresPrecios from './MejoresPrecios.jsx';
+import { vibrar } from '../../lib/animar.js';
 import { useArrastre } from '../../lib/arrastre.js';
 
 const SUBIDA_MS = 400;
+const LEIDO_MS = 220; // lo que tarda el recuadro en cerrarse sobre el código
 
 function CornerBracket({ side }) {
   const base = { position: 'absolute', width: 30, height: 30, borderColor: '#fff', borderStyle: 'solid', borderWidth: 0, zIndex: 2 };
@@ -29,6 +31,7 @@ export default function ScanSheet({
   const [codigoManual, setCodigoManual] = useState('');
   const [viva, setViva] = useState(false); // ya hay imagen de la cámara
   const [escribir, setEscribir] = useState(false);
+  const [leido, setLeido] = useState(false);
   const ref = useArrastre(onClose);
   const escaneando = open && !scanCodigo;
 
@@ -39,22 +42,28 @@ export default function ScanSheet({
     setCodigoManual('');
     setViva(false);
     setEscribir(false);
+    setLeido(false);
+    let aviso = 0;
     let activo = true;
     let sesion = null;
     // la cámara arranca cuando la ventana ya subió: abrirla antes traba la animación
     const espera = setTimeout(() => iniciarEscaneo(videoRef.current, codigo => {
       if (!activo) return;
       activo = false;
-      onDecoded(codigo);
+      vibrar(35);
+      setLeido(true);
+      aviso = setTimeout(() => onDecoded(codigo), LEIDO_MS);
     }).then(x => {
       sesion = x;
-      if (!activo) x.detener();
-      else if (x.linterna) setLinterna({ usar: x.linterna, on: false });
+      if (!activo && !aviso) x.detener();
+      else if (activo && x.linterna) setLinterna({ usar: x.linterna, on: false });
     }).catch(e => { if (activo) setCamError(e.message || 'No pudimos usar la cámara'); }), SUBIDA_MS);
 
     return () => {
       activo = false;
       clearTimeout(espera);
+      clearTimeout(aviso);
+      aviso = 0;
       if (sesion) sesion.detener();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,9 +106,9 @@ export default function ScanSheet({
               <div style={{ position: 'absolute', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 72, top: 22, zIndex: 3, font: texto(600, 16), textShadow: '0 1px 4px rgba(0,0,0,.7)' }}>
                 {viva ? 'Apuntá al código de barras' : 'Abriendo la cámara…'}
               </div>
-              <div aria-hidden="true" style={{ position: 'absolute', left: '12%', right: '12%', top: 64, bottom: `calc(env(safe-area-inset-bottom, 0px) + 72px)`, overflow: 'hidden', pointerEvents: 'none', opacity: viva ? 1 : 0, transition: 'opacity 350ms ease' }}>
+              <div aria-hidden="true" style={{ position: 'absolute', left: '12%', right: '12%', top: 64, bottom: `calc(env(safe-area-inset-bottom, 0px) + 72px)`, overflow: 'hidden', pointerEvents: 'none', opacity: viva ? 1 : 0, transform: leido ? 'scale(.8)' : 'none', transition: `opacity 350ms ease, transform ${LEIDO_MS}ms cubic-bezier(0.32, 0.72, 0, 1)` }}>
                 <CornerBracket side="tl" /><CornerBracket side="tr" /><CornerBracket side="bl" /><CornerBracket side="br" />
-                <div style={{ position: 'absolute', inset: '0 14px', borderTop: '2px solid #ff6b45', animation: 'scanline 1.3s ease-in-out infinite alternate' }} />
+                <div style={{ position: 'absolute', inset: '0 14px', visibility: leido ? 'hidden' : 'visible', borderTop: '2px solid #ff6b45', animation: escaneando && viva ? 'scanline 1.3s ease-in-out infinite alternate' : 'none' }} />
               </div>
             </>
           )}

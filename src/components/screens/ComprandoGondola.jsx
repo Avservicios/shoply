@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Aviso, Barra, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Pie, Tarjeta, alto, texto } from '../ui.jsx';
+import { Aviso, Barra, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, ListaProductos, Monto, Pie, Tarjeta, alto, texto } from '../ui.jsx';
 import { fmt } from '../../lib/format.js';
 
 const TOPE = 8; // dígitos, igual que el teclado de precios
@@ -9,7 +9,7 @@ function Enfoque({ it }) {
   const [precio, setPrecio] = useState(it.unitPrice || it.precioRef || 0);
   const agregar = e => { e.preventDefault(); if (precio) it.onPonerPrecio(precio); };
   return (
-    <Tarjeta style={{ padding: `${alto(12, 2.2, 20)} 16px`, borderRadius: 26 }}>
+    <Tarjeta className="entra" style={{ padding: `${alto(12, 2.2, 20)} 16px`, borderRadius: 26 }}>
       <form onSubmit={agregar}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <button type="button" onClick={it.onCompare} style={{ flex: 1, minWidth: 0, minHeight: 46, textAlign: 'left', cursor: 'pointer', color: C.texto }}>
@@ -71,10 +71,10 @@ export default function ComprandoGondola({
           <Boton onClick={onOpenStoreSheet} etiqueta={'Comprando en ' + comercioActual} style={{ minHeight: 44, minWidth: 0, gap: 6, font: texto(700, 18) }}>
             <Icono n="pin" s={22} /><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{comercioActual}</span><Icono n="abajo" s={20} />
           </Boton>
-          <span style={{ font: texto(500, 14, 1.3), color: C.sobreCabSuave, flex: 'none', textAlign: 'right' }}>Gastado {totalLabel}<br />de {presupuestoMonto}</span>
+          <span style={{ font: texto(500, 14, 1.3), color: C.sobreCabSuave, flex: 'none', textAlign: 'right' }}>Gastado <Monto>{totalLabel}</Monto><br />de {presupuestoMonto}</span>
         </div>
         <h1 style={{ margin: '0 0 6px', font: texto(800, 32, 1.15), fontSize: 'clamp(24px, min(8.6vw, 6.5dvh), 34px)', letterSpacing: '-0.5px', color: pct > 90 ? C.cabAlerta : C.sobreCab }}>
-          {excedido ? 'Te pasaste' : 'Quedan'} {restanteLabel}
+          {excedido ? 'Te pasaste' : 'Quedan'} <Monto>{restanteLabel}</Monto>
         </h1>
         <Barra pct={pct} color={C.cabAccion} fondo="rgba(255,255,255,.75)" alto={10} />
       </Encabezado>
@@ -96,13 +96,13 @@ export default function ComprandoGondola({
           </Tarjeta>
         )}
         {carrito.length > 0 && (verCarrito || !actual) && (
-          <Tarjeta>
+          <ListaProductos>
             {carrito.map((it, i) => (
               <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hintCompra} derecha={(
                 <Boton onClick={it.onPrice} etiqueta={'Cambiar precio de ' + it.name} style={{ minHeight: 48, flex: 'none', font: texto(700, 17) }}>{it.subtotalLabel}</Boton>
               )} />
             ))}
-          </Tarjeta>
+          </ListaProductos>
         )}
       </Cuerpo>
       {n > 0 && (

@@ -37,12 +37,12 @@ export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurs
           <section style={{ flex: 'none' }}>
             <Subtitulo style={{ margin: '0 4px 6px' }}><span style={{ flex: 1 }}>Hoy por categoría</span><span>{compraCurso}</span></Subtitulo>
             <Tarjeta style={{ padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {tiles.map(t => (
+              {tiles.map((t, i) => (
                 <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <InsigniaCat nombre={t.name} color={t.color} iniciales={t.initials} lado={40} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, font: texto(600, 17), marginBottom: 6 }}><span>{t.name} <span style={{ font: texto(400, 14), color: C.gris }}>{t.share.split(' ')[0]}</span></span><span>{t.total}</span></div>
-                    <Barra pct={t.pct} color={C.texto} alto={8} />
+                    <Barra pct={t.pct} color={C.texto} alto={8} crece={i} />
                   </div>
                 </div>
               ))}

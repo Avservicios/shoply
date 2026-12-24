@@ -18,18 +18,22 @@ import AddItemSheet from './components/sheets/AddItemSheet.jsx';
 import ScanSheet from './components/sheets/ScanSheet.jsx';
 import UbicarSheet from './components/sheets/UbicarSheet.jsx';
 import ConvieneSheet from './components/sheets/ConvieneSheet.jsx';
+import CierreSheet from './components/sheets/CierreSheet.jsx';
+import { animar, vibrar } from './lib/animar.js';
+import { Boton, C, texto } from './components/ui.jsx';
 import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 
 const MONEDA = '$';
 const INVITE_KEY = 'compras-casa-invitacion-v1';
 const PRESUPUESTO_DEFAULT = 35000;
 const DIAS_COMPRADOS = 30;
+const DESHACER_MS = 6000;
 const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae', '#ff8a80'];
 
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
 const SIN_PRECIOS = { estado: '', filas: [] };
-const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null };
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null };
 
 export default class App extends React.Component {
   constructor(p) {
@@ -58,6 +62,8 @@ export default class App extends React.Component {
       invitando: false, inviteMsg: '',
       miembros: null, miembrosError: '',
       confirmar: null, ajuste: null, storesError: '',
+      quitado: null, // { it, lugar }: se puede deshacer unos segundos
+      resumen: null, // lo que se muestra al cerrar una compra
       comparte: null, comparteError: '', ubicarId: null,
       cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
       conviene: null, // { estado, filas, conGps }
@@ -74,6 +80,7 @@ export default class App extends React.Component {
     this.nivelHistorial = (window.history.state && window.history.state.shoply) || 0;
     this.volviendo = false;
     window.addEventListener('popstate', this.alVolver);
+    document.addEventListener('visibilitychange', this.alOcultar);
     this.sincronizarHistorial();
     this.desuscribirAuth = await this.db.alCambiarAuth(event => {
       if (event === 'PASSWORD_RECOVERY') this.setState({ fase: 'nuevaPassword', authError: '' });
@@ -101,6 +108,8 @@ export default class App extends React.Component {
   componentWillUnmount() {
     this._mounted = false;
     window.removeEventListener('popstate', this.alVolver);
+    document.removeEventListener('visibilitychange', this.alOcultar);
+    clearTimeout(this.relojQuitado);
     if (this.desuscribir) this.desuscribir();
     if (this.desuscribirAuth) this.desuscribirAuth();
     if (this.onRed) window.removeEventListener('online', this.onRed);
@@ -115,7 +124,7 @@ export default class App extends React.Component {
     return [
       s.tab !== 'lista' && { tab: 'lista' },
       s.ajuste && { ajuste: null },
-      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene) && CERRAR_HOJAS,
+      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen) && CERRAR_HOJAS,
       s.scan && { scan: false },
       s.ubicarId && { ubicarId: null },
       s.confirmar && { confirmar: null },
@@ -140,7 +149,19 @@ export default class App extends React.Component {
     else this.sincronizarHistorial();
   };
 
-  componentDidUpdate() { this.sincronizarHistorial(); }
+  componentDidUpdate(_, antes) {
+    this.sincronizarHistorial();
+    if (antes.tab !== this.state.tab && antes.fase === 'ok' && !this.state.ajuste) this.entrarPantalla(antes.tab);
+  }
+
+  // La pantalla nueva entra desde el lado del ícono que se tocó.
+  entrarPantalla(desde) {
+    const lugar = id => TAB_DEFS.findIndex(t => t[0] === id);
+    const dx = lugar(this.state.tab) > lugar(desde) ? 24 : -24;
+    document.querySelectorAll('.app-shell > :is(.cuerpo, .resumen, .pie)').forEach(el =>
+      animar(el, [{ opacity: 0, transform: `translateX(${dx}px)` }, { opacity: 1, transform: 'none' }], 260));
+    document.querySelectorAll('.app-shell > .cab > *').forEach(el => animar(el, [{ opacity: 0 }, { opacity: 1 }], 260));
+  }
 
   olvidarInvitacion() {
     this.inviteCode = null;
@@ -171,9 +192,14 @@ export default class App extends React.Component {
   }
 
   async refrescar(hogarId) {
-    const e = await this.db.cargar(hogarId || this.state.hogarId);
+    let e;
+    try { e = await this.db.cargar(hogarId || this.state.hogarId); } catch (err) {
+      if (!this.state.hogarId) throw err;
+      console.error('[refrescar]', err); // sin señal: queda lo que ya está en pantalla
+      return;
+    }
     this.setState(st => ({
-      hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items, sessions: e.sessions, comparte: e.comparte,
+      hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items.filter(i => !this.ocultos.has(i.id)), sessions: e.sessions, comparte: e.comparte,
       budget: st.budget == null ? e.presupuesto : st.budget,
       store: st.store && e.stores.some(x => x.id === st.store) ? st.store : (e.stores[0] ? e.stores[0].id : null),
       addCat: st.addCat && e.cats.some(c => c.id === st.addCat) ? st.addCat : (e.cats[0] ? e.cats[0].id : null),
@@ -207,6 +233,73 @@ export default class App extends React.Component {
   cerradoTotal() { return this.state.sessions.reduce((a, x) => a + x.total, 0); }
   patch(id, f) { this.setState(s => ({ items: s.items.map(i => i.id === id ? Object.assign({}, i, f(i)) : i) })); }
 
+  // ── Quitar con "Deshacer" ──
+  // El producto desaparece ya, pero en la base se borra recién cuando vence el tiempo de deshacer.
+  ocultos = new Set();
+  borrando = Promise.resolve();
+
+  quitar(it) {
+    this.confirmarQuitado();
+    this.ocultos.add(it.id);
+    this.setState(st => ({
+      quitado: { it, lugar: st.items.findIndex(i => i.id === it.id) },
+      items: st.items.filter(i => i.id !== it.id), compareId: null,
+    }));
+    this.porBorrar = it.id;
+    this.relojQuitado = setTimeout(() => this.confirmarQuitado(), DESHACER_MS);
+  }
+
+  deshacer() {
+    clearTimeout(this.relojQuitado);
+    this.ocultos.delete(this.porBorrar);
+    this.porBorrar = null;
+    this.setState(st => {
+      if (!st.quitado) return null;
+      const { it, lugar } = st.quitado, items = st.items.slice();
+      if (!items.some(i => i.id === it.id)) items.splice(lugar, 0, it);
+      return { items, quitado: null };
+    });
+  }
+
+  confirmarQuitado() {
+    const id = this.porBorrar;
+    if (!id) return this.borrando;
+    clearTimeout(this.relojQuitado);
+    this.porBorrar = null;
+    this.setState({ quitado: null });
+    this.borrando = this.guardar('delItem', { id }).then(r => {
+      if (r && r.rechazado) this.ocultos.delete(id);
+      if (!r || !r.encolado) return this.refrescar();
+    });
+    return this.borrando;
+  }
+
+  alOcultar = () => { if (document.hidden) this.confirmarQuitado(); };
+
+  async cerrarCompra() {
+    const s = this.state, nombre = storeName(s.stores, s.store), comercio = s.store;
+    const va = i => i.done && !i.locked && i.unitPrice != null;
+    const compradas = s.items.filter(va), tot = compradas.reduce((a, i) => a + i.unitPrice * i.qty, 0);
+    const faltan = s.items.filter(i => !i.locked && !va(i)).map(i => i.name);
+    const usados = s.sessions.map(x => x.store).concat([comercio]);
+    const proximo = s.stores.find(st => usados.indexOf(st.id) === -1);
+    const budget = this.budget();
+    vibrar(25);
+    this.setState(st => ({
+      items: st.items.map(i => va(i) ? Object.assign({}, i, { locked: true, boughtName: nombre, boughtDate: hoyISO() }) : i),
+      sessions: st.sessions.concat([{ fecha: hoyISO(), store: comercio, storeName: nombre, total: tot, count: compradas.length }]),
+      store: proximo ? proximo.id : st.store, aviso: null,
+      resumen: {
+        total: fmt(tot, MONEDA), comercio: nombre, cuantos: compradas.length === 1 ? '1 producto' : compradas.length + ' productos',
+        excedido: tot > budget, diferencia: tot > budget ? 'por ' + fmt(tot - budget, MONEDA) : fmt(budget - tot, MONEDA) + ' de ' + fmt(budget, MONEDA),
+        faltan, proximo: proximo ? proximo.name : '',
+      },
+    }));
+    await this.confirmarQuitado(); // lo recién quitado no tiene que entrar en la compra
+    const r = await this.guardar('cerrar', { comercio });
+    if (!r || !r.encolado) this.refrescar();
+  }
+
   toggle(it) {
     if (it.locked) return;
     if (!it.done && it.unitPrice == null) {
@@ -214,6 +307,7 @@ export default class App extends React.Component {
       this.setState({ priceId: it.id, draft: ref ? String(ref) : '' });
       return;
     }
+    if (!it.done) vibrar(12);
     this.patch(it.id, i => ({ done: !i.done }));
     this.guardar('setDone', { id: it.id, done: !it.done });
   }
@@ -221,6 +315,7 @@ export default class App extends React.Component {
   ponerPrecio(it, precio) {
     if (!(precio > 0)) return;
     const comercio = this.state.store;
+    vibrar(12);
     this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: { ...i.prices, [comercio]: precio }, priceStore: comercio }));
     this.guardar('setPrice', { id: it.id, precio, comercio });
     this.guardar('guardarPrecio', { comercio, name: it.name, precio, unit: it.unit });
@@ -468,6 +563,7 @@ export default class App extends React.Component {
         cat: s.cats.find(c => c.id === it.cat) || null,
         onPonerPrecio: n => self.ponerPrecio(it, n),
         onToggle: () => self.toggle(it),
+        onQuitar: () => self.quitar(it),
         onInc: () => self.step(it, 1),
         onDec: () => self.step(it, -1),
         onCompare: () => self.setState({ compareId: it.id }),
@@ -634,7 +730,8 @@ export default class App extends React.Component {
     const catSugerida = sugerirCategoria(nombreEsc, s.scanCodigo, s.cats, s.items);
     const catEscaneo = s.cats.some(c => c.id === s.scanCat) ? s.scanCat : catSugerida;
 
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene);
+    if (s.resumen) this.ultimoResumen = s.resumen; // sigue a la vista mientras la ventana baja
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene || s.resumen);
     const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
     return (
@@ -674,18 +771,7 @@ export default class App extends React.Component {
                 return;
               }
               const tot = compradas.reduce((a, i) => a + i.unitPrice * i.qty, 0);
-              self.abrirConfirmacion('¿Cerrar la compra en ' + storeName(s.stores, s.store) + ' por ' + fmt(tot, MONEDA) + '? Después no se puede cambiar.', () => {
-                const usados = s.sessions.map(x => x.store).concat([s.store]);
-                const proximo = s.stores.find(st => usados.indexOf(st.id) === -1);
-                const nombre = storeName(s.stores, s.store);
-                self.guardar('cerrar', { comercio: s.store }).then(() => self.refrescar());
-                self.setState(st => ({
-                  items: st.items.map(i => (i.done && !i.locked && i.unitPrice != null) ? Object.assign({}, i, { locked: true, boughtName: nombre, boughtDate: hoyISO() }) : i),
-                  sessions: st.sessions.concat([{ fecha: hoyISO(), store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
-                  store: proximo ? proximo.id : st.store,
-                  aviso: 'Compra en ' + nombre + ' cerrada por ' + fmt(tot, MONEDA) + '. ' + (proximo ? ('Seguís en ' + proximo.name + ' con lo que falta.') : 'Elegí otro comercio o agregá uno en Ajustes.'),
-                }));
-              }, { textoConfirmar: 'Cerrar', textoCancelar: 'Todavía no' });
+              self.abrirConfirmacion('¿Cerrar la compra en ' + storeName(s.stores, s.store) + ' por ' + fmt(tot, MONEDA) + '? Después no se puede cambiar.', () => self.cerrarCompra(), { textoConfirmar: 'Cerrar', textoCancelar: 'Todavía no' });
             }}
           />
         )}
@@ -789,12 +875,20 @@ export default class App extends React.Component {
                 self.setState({ invitando: false });
               }
             }}
-            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null }); }}
+            onSalir={async () => { await self.confirmarQuitado(); await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null }); }}
           />
         )}
 
         {mostrarBanner && <OfflineBanner text={redTexto} onSync={() => this.sincronizar()} />}
-        <TabBar tabs={tabs} onScan={() => { onCloseSheets(); self.abrirEscaneo(); }} />
+        {s.quitado && (
+          <div className="quitado">
+            <div key={s.quitado.it.id} role="status" className="aparece" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 52, padding: '0 6px 0 18px', borderRadius: 26, background: C.activo, color: C.sobreActivo, boxShadow: '0 6px 20px rgba(20,25,32,.3)' }}>
+              <span style={{ flex: 1, minWidth: 0, font: texto(500, 15, 1.3), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Quitaste {s.quitado.it.name}</span>
+              <Boton onClick={() => self.deshacer()} style={{ flex: 'none', minHeight: 44, padding: '0 14px', font: texto(700, 15), textDecoration: 'underline', textUnderlineOffset: 4 }}>Deshacer</Boton>
+            </div>
+          </div>
+        )}
+        <TabBar tabs={tabs} enCarrito={hechos} onScan={() => { onCloseSheets(); self.abrirEscaneo(); }} />
 
         <div
           onClick={onCloseSheets}
@@ -883,12 +977,15 @@ export default class App extends React.Component {
           rows={compareRows}
           nota={compareNota}
           onClose={onCloseSheets}
-          onEliminar={cmp && !cmp.locked ? () => {
-            self.abrirConfirmacion('¿Quitar "' + cmp.name + '" de la lista?', () => {
-              self.setState(st => ({ items: st.items.filter(i => i.id !== cmp.id), compareId: null }));
-              self.guardar('delItem', { id: cmp.id }).then(() => self.refrescar());
-            });
-          } : null}
+          onEliminar={cmp && !cmp.locked ? () => self.quitar(cmp) : null}
+        />
+
+        <CierreSheet
+          open={!!s.resumen}
+          datos={s.resumen || self.ultimoResumen}
+          onSeguir={onCloseSheets}
+          onGasto={() => self.setState({ resumen: null, tab: 'gasto' })}
+          onClose={onCloseSheets}
         />
 
         <ConfirmDialog
