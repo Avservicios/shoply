@@ -1,13 +1,9 @@
+import { C, texto } from './ui.jsx';
+
 export default function OfflineBanner({ text, onSync }) {
   return (
-    <div
-      onClick={onSync}
-      style={{
-        margin: '0 16px 6px', background: 'rgba(255,255,255,.12)', borderRadius: 12, padding: '9px 12px',
-        font: '500 10.5px/1.4 Poppins,sans-serif', color: '#e8dfd6', cursor: 'pointer', flex: 'none', textAlign: 'center',
-      }}
-    >
+    <button type="button" onClick={onSync} style={{ flex: 'none', margin: '0 16px 44px', minHeight: 48, padding: '8px 16px', borderRadius: 18, background: C.activo, color: C.sobreActivo, font: texto(500, 15, 1.4), cursor: 'pointer' }}>
       {text}
-    </div>
+    </button>
   );
 }

@@ -1,50 +1,29 @@
-import { bottomSheetStyle } from './sheetStyle.js';
+import { Boton, BotonGrande, C, Hoja, Icono, Nota, texto } from '../ui.jsx';
 
 export default function PriceSheet({
   open, itemName, itemHint, draftLabel, draftNota, montosRapidos, keys, onClose, onOk,
 }) {
   return (
-    <div style={bottomSheetStyle(open, { padding: '20px 22px calc(env(safe-area-inset-bottom, 0px) + 20px)' })}>
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ font: '600 15px/1.3 Poppins,sans-serif', color: '#3d4653' }}>{itemName}</div>
-        <div style={{ font: '400 11px/1.4 Poppins,sans-serif', color: '#a2a9b4', marginTop: 3 }}>{itemHint}</div>
-        <div style={{ font: '700 32px/1.2 Poppins,sans-serif', color: '#f97a5a', marginTop: 10 }}>{draftLabel}</div>
-        <div style={{ font: '400 11px/1.4 Poppins,sans-serif', color: '#a2a9b4', marginTop: 4 }}>{draftNota}</div>
+    <Hoja open={open} titulo={itemName} onClose={onClose}>
+      <Nota style={{ marginTop: -12 }}>{itemHint}</Nota>
+      <div style={{ textAlign: 'center', margin: '6px 0 12px' }}>
+        <div aria-live="polite" style={{ font: texto(700, 44, 1.2), letterSpacing: '-1px' }}>{draftLabel}</div>
+        <Nota>{draftNota}</Nota>
       </div>
-      <div style={{ display: 'flex', gap: 7, marginTop: 14 }}>
-        {montosRapidos.map((m, i) => (
-          <div
-            key={i} onClick={m.onTap}
-            style={{ flex: 1, textAlign: 'center', padding: '10px 0', borderRadius: 12, background: '#f6f1ec', color: '#3d4653', font: "500 11.5px/1 'IBM Plex Mono',monospace", cursor: 'pointer' }}
-          >
-            {m.label}
-          </div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {montosRapidos.map(m => (
+          <Boton key={m.label} onClick={m.onTap} style={{ flex: 1, height: 46, borderRadius: 23, border: `1.5px solid ${C.borde}`, font: texto(600, 15) }}>{m.label}</Boton>
         ))}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginTop: 10 }}>
-        {keys.map((k, i) => (
-          <div
-            key={i} onClick={k.onTap}
-            style={{ padding: '13px 0', textAlign: 'center', borderRadius: 14, background: k.bg, color: k.color, font: "600 17px/1 'IBM Plex Mono',monospace", cursor: 'pointer', userSelect: 'none' }}
-          >
-            {k.label}
-          </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '10px 0 14px' }}>
+        {keys.map(k => (
+          <Boton key={k.label} onClick={k.onTap} etiqueta={k.label === '←' ? 'Borrar' : undefined}
+            style={{ height: 'clamp(44px, 6.9dvh, 56px)', borderRadius: 18, background: k.label === '←' ? C.acentoSuave : C.fondo, color: k.label === '←' ? C.acentoTexto : C.texto, font: texto(600, 24, 1), userSelect: 'none', touchAction: 'manipulation' }}>
+            {k.label === '←' ? <Icono n="borrar" s={28} /> : k.label}
+          </Boton>
         ))}
       </div>
-      <div style={{ display: 'flex', gap: 9, marginTop: 12 }}>
-        <div
-          onClick={onClose}
-          style={{ width: 52, borderRadius: 999, background: '#f6f1ec', padding: '14px 0', textAlign: 'center', color: '#a2a9b4', font: '600 14px/1 Poppins,sans-serif', cursor: 'pointer' }}
-        >
-          ×
-        </div>
-        <div
-          onClick={onOk}
-          style={{ flex: 1, background: '#f97a5a', borderRadius: 999, padding: 14, textAlign: 'center', color: '#fff', font: '600 11.5px/1 Poppins,sans-serif', letterSpacing: '.08em', textTransform: 'uppercase', cursor: 'pointer' }}
-        >
-          Guardar y tildar
-        </div>
-      </div>
-    </div>
+      <BotonGrande onClick={onOk}>Guardar precio</BotonGrande>
+    </Hoja>
   );
 }

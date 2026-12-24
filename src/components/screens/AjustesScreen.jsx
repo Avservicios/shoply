@@ -1,41 +1,63 @@
-function inputStyle(extra) {
-  return {
-    border: '1px solid rgba(0,0,0,.09)', borderRadius: 999, padding: '12px 15px',
-    font: '400 12.5px/1 Poppins,sans-serif', color: '#3d4653', background: '#faf7f4', outline: 'none', ...extra,
-  };
+import { MODOS, TEMAS, cambiarApariencia, useApariencia } from '../../lib/tema.js';
+import { Boton, BotonGrande, BotonIcono, C, Campo, Cuerpo, Desplegable, Encabezado, Icono, InsigniaCat, Subtitulo, Tarjeta, Titulo, texto } from '../ui.jsx';
+
+const fila = i => ({ display: 'flex', alignItems: 'center', gap: 12, minHeight: 60, borderTop: i ? `1px solid ${C.linea}` : 'none' });
+
+function Quitar({ que, onClick }) {
+  return <Boton onClick={onClick} etiqueta={'Quitar ' + que} style={{ minHeight: 48, padding: '0 4px', flex: 'none', font: texto(600, 15), color: C.acentoTexto }}>Quitar</Boton>;
 }
 
-function CrearBtn({ onClick, children }) {
+function Nuevo({ valor, onCambio, onCrear, placeholder }) {
   return (
-    <div
-      onClick={onClick}
-      style={{
-        padding: '12px 18px', borderRadius: 999, background: '#f97a5a', color: '#fff', font: '600 11px/1 Poppins,sans-serif',
-        letterSpacing: '.06em', textTransform: 'uppercase', cursor: 'pointer', display: 'flex', alignItems: 'center',
-      }}
-    >
-      {children}
-    </div>
+    <form onSubmit={e => { e.preventDefault(); onCrear(); }} style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+      <Campo value={valor} onChange={onCambio} placeholder={placeholder} style={{ flex: 1 }} />
+      <button type="submit" style={{ minHeight: 54, padding: '0 20px', borderRadius: 18, background: C.acento, color: C.sobreAcento, font: texto(600, 16), cursor: 'pointer' }}>Crear</button>
+    </form>
   );
 }
 
-function Seccion({ open, onToggle, label, resumen, children }) {
+// Miniatura con los colores reales del tema: las variables se resuelven por los data-* de cada tarjeta.
+function MiniTema({ id }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
-      <div onClick={onToggle} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-        <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4' }}>{label}</div>
-        <div style={{ flex: 1, font: '400 10.5px/1 Poppins,sans-serif', color: '#c0c5ce' }}>{resumen}</div>
-        <div style={{
-          font: '600 13px/1 Poppins,sans-serif', color: '#a2a9b4', lineHeight: 1,
-          transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}>⌄</div>
+    <span aria-hidden="true" data-tema={id} data-modo={document.documentElement.dataset.modo} className="mini-tema"
+      style={{ display: 'block', height: 84, borderRadius: 14, overflow: 'hidden', background: C.fondo, border: `1px solid ${C.borde}` }}>
+      <span style={{ display: 'block', height: 30, background: C.cab, borderRadius: id === 'shoply' ? '0 0 12px 12px' : 0 }} />
+      {id === 'shoply' ? (
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '8px 10px' }}>
+          {[0, 1].map(i => <span key={i} style={{ display: 'block', height: 14, borderRadius: 7, background: i ? C.tarjeta : C.acento }} />)}
+        </span>
+      ) : (
+        <span style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: '8px 10px' }}>
+          {['#81c784', C.acento].map(c => <span key={c} style={{ height: 34, borderRadius: 9, background: c }} />)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Apariencia() {
+  const { tema, modo } = useApariencia();
+  return (
+    <Tarjeta style={{ padding: 18 }}>
+      <Subtitulo>Apariencia</Subtitulo>
+      <div role="group" aria-label="Tema" style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+        {TEMAS.map(([id, nombre]) => (
+          <button key={id} type="button" aria-pressed={tema === id} onClick={() => cambiarApariencia({ tema: id })}
+            style={{ flex: 1, minWidth: 0, padding: 8, borderRadius: 20, cursor: 'pointer', color: C.texto, border: `2px solid ${tema === id ? C.acentoTexto : C.linea}` }}>
+            <MiniTema id={id} />
+            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, paddingTop: 4, font: texto(600, 16) }}>
+              {tema === id && <Icono n="ok" s={18} w={3} />}{nombre}
+            </span>
+          </button>
+        ))}
       </div>
-      <div style={{ display: 'grid', gridTemplateRows: open ? '1fr' : '0fr', transition: 'grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
-        <div style={{ overflow: 'hidden', minHeight: 0 }}>
-          {children}
-        </div>
+      <div role="group" aria-label="Modo" style={{ display: 'flex', gap: 4, marginTop: 12, padding: 4, borderRadius: 20, background: C.fondo }}>
+        {MODOS.map(([id, nombre]) => (
+          <Boton key={id} aria-pressed={modo === id} onClick={() => cambiarApariencia({ modo: id })}
+            style={{ flex: 1, minHeight: 46, borderRadius: 16, font: texto(600, 15), background: modo === id ? C.activo : 'transparent', color: modo === id ? C.sobreActivo : C.texto }}>{nombre}</Boton>
+        ))}
       </div>
-    </div>
+    </Tarjeta>
   );
 }
 
@@ -48,121 +70,70 @@ export default function AjustesScreen({
 }) {
   return (
     <>
-      <div style={{ background: '#f0e6dc', padding: 'calc(env(safe-area-inset-top, 0px) + 20px) 22px 18px', borderRadius: '0 0 26px 26px', flex: 'none', textAlign: 'center' }}>
-        <div style={{ font: '600 17px/1.2 Poppins,sans-serif', color: '#3d4653' }}>Ajustes</div>
-        <div style={{ font: '400 11.5px/1.3 Poppins,sans-serif', color: '#8b8079', marginTop: 3 }}>Categorías, comercios y presupuesto</div>
-      </div>
-
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 8px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Seccion open={catsOpen} onToggle={onToggleCats} label="Categorías" resumen={catsResumen}>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
-            {catsEdit.map((c, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderBottom: '1px solid rgba(0,0,0,.05)' }}>
-                <div style={{
-                  width: 30, height: 30, borderRadius: 10, background: c.color, display: 'flex', alignItems: 'center',
-                  justifyContent: 'center', font: '600 10.5px/1 Poppins,sans-serif', color: '#fff', flex: 'none',
-                }}>{c.initials}</div>
-                <div style={{ flex: 1, font: '500 13.5px/1.3 Poppins,sans-serif', color: '#3d4653' }}>{c.name}</div>
-                <div style={{ font: '400 10.5px/1 Poppins,sans-serif', color: '#a2a9b4' }}>{c.countLabel}</div>
-                <div onClick={c.onDelete} style={{ font: '500 11px/1 Poppins,sans-serif', color: '#f97a5a', cursor: 'pointer' }}>Quitar</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <input value={newCat} onChange={onNewCat} placeholder="Nueva categoría" style={inputStyle({ flex: 1 })} />
-            <CrearBtn onClick={onAddCat}>Crear</CrearBtn>
-          </div>
-        </Seccion>
-
-        <Seccion open={storesOpen} onToggle={onToggleStores} label="Comercios" resumen={storesResumen}>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
-            {storesEdit.map((s, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '11px 0', borderBottom: '1px solid rgba(0,0,0,.05)' }}>
-                <div style={{ width: 8, height: 8, borderRadius: 999, background: '#f97a5a', flex: 'none' }} />
-                <div style={{ flex: 1, font: '500 13.5px/1.3 Poppins,sans-serif', color: '#3d4653' }}>{s.name}</div>
-                <div onClick={s.onDelete} style={{ font: '500 11px/1 Poppins,sans-serif', color: '#f97a5a', cursor: 'pointer' }}>Quitar</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <input value={newStore} onChange={onNewStore} placeholder="Nuevo comercio" style={inputStyle({ flex: 1 })} />
-            <CrearBtn onClick={onAddStore}>Crear</CrearBtn>
-          </div>
-        </Seccion>
-
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
-          <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4' }}>Presupuesto por compra</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 14 }}>
-            <div
-              onClick={onBudgetDown}
-              style={{ width: 38, height: 38, borderRadius: 999, background: '#f6f1ec', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '500 18px/1 Poppins,sans-serif', color: '#a2a9b4', cursor: 'pointer' }}
-            >−</div>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: '#faf7f4', border: '1px solid rgba(0,0,0,.08)', borderRadius: 14, padding: '9px 10px' }}>
-              <div style={{ font: '600 16px/1 Poppins,sans-serif', color: '#a2a9b4' }}>$</div>
-              <input
-                value={budgetInput} onChange={onBudgetType} onBlur={onBudgetBlur} inputMode="numeric"
-                style={{ width: '100%', minWidth: 0, border: 'none', background: 'transparent', outline: 'none', textAlign: 'center', font: '700 20px/1.2 Poppins,sans-serif', color: '#3d4653' }}
-              />
+      <Encabezado><Titulo>Ajustes</Titulo></Encabezado>
+      <Cuerpo>
+        <Tarjeta style={{ padding: 18 }}>
+          <Subtitulo>Presupuesto por compra</Subtitulo>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
+            <BotonIcono n="menos" lado={52} onClick={onBudgetDown} etiqueta="Bajar $ 5.000" style={{ background: C.fondo }} />
+            <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+              <span style={{ position: 'absolute', left: 16, top: 0, height: 58, display: 'flex', alignItems: 'center', font: texto(600, 20), color: C.gris }}>$</span>
+              <Campo etiqueta="Presupuesto por compra" value={budgetInput} onChange={onBudgetType} onBlur={onBudgetBlur} inputMode="numeric"
+                style={{ height: 58, padding: '0 8px 0 34px', font: texto(700, 24, 1.2), fontSize: 'clamp(18px, 5.6vw, 24px)' }} />
             </div>
-            <div
-              onClick={onBudgetUp}
-              style={{ width: 38, height: 38, borderRadius: 999, background: 'rgba(249,122,90,.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '500 18px/1 Poppins,sans-serif', color: '#f97a5a', cursor: 'pointer' }}
-            >+</div>
+            <BotonIcono n="mas" lado={52} onClick={onBudgetUp} etiqueta="Subir $ 5.000" style={{ background: C.acentoSuave, color: C.acentoTexto }} />
           </div>
-        </div>
+        </Tarjeta>
 
-        <Seccion open={miembrosOpen} onToggle={onToggleMiembros} label="Miembros de la casa" resumen={miembrosResumen}>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
-            {(miembros || []).map(m => (
-              <div key={m.email} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderBottom: '1px solid rgba(0,0,0,.05)' }}>
-                <div style={{
-                  width: 30, height: 30, borderRadius: 999, background: '#3d4653', display: 'flex', alignItems: 'center',
-                  justifyContent: 'center', font: '600 10.5px/1 Poppins,sans-serif', color: '#fff', flex: 'none',
-                }}>{m.initials}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ font: '500 13px/1.3 Poppins,sans-serif', color: '#3d4653', wordBreak: 'break-word' }}>{m.email}{m.soyYo && ' (vos)'}</div>
-                  <div style={{ font: '400 10.5px/1.4 Poppins,sans-serif', color: '#8b8079' }}>{m.detalle}</div>
-                </div>
+        <Apariencia />
+
+        <Tarjeta style={{ padding: 18 }}>
+          <Subtitulo>Sumar a alguien</Subtitulo>
+          <div style={{ font: texto(400, 15, 1.5), color: C.gris, margin: '4px 0 14px' }}>Generá un link para invitar a otra persona a esta casa. Sirve una sola vez.</div>
+          <BotonGrande onClick={onInvitar} disabled={invitando} style={{ opacity: invitando ? 0.6 : 1 }}>{invitando ? 'Generando…' : 'Generar y copiar link'}</BotonGrande>
+          {inviteMsg && <div role="status" style={{ font: texto(500, 15, 1.5), marginTop: 12, overflowWrap: 'anywhere' }}>{inviteMsg}</div>}
+        </Tarjeta>
+
+        <Desplegable abierto={miembrosOpen} onToggle={onToggleMiembros} titulo="Miembros de la casa" resumen={miembrosResumen}>
+          {(miembros || []).map((m, i) => (
+            <div key={m.email} style={{ ...fila(i), padding: '8px 0' }}>
+              <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: '50%', background: C.activo, color: C.sobreActivo, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', font: texto(600, 15) }}>{m.initials}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ font: texto(600, 16), overflowWrap: 'anywhere' }}>{m.email}{m.soyYo && ' (vos)'}</div>
+                <div style={{ font: texto(400, 14, 1.4), color: C.gris }}>{m.detalle}</div>
               </div>
-            ))}
-            {(miembrosError || !miembros) && (
-              <div style={{ font: '400 11.5px/1.5 Poppins,sans-serif', color: '#8b8079' }}>{miembrosError || 'Cargando…'}</div>
-            )}
-          </div>
-        </Seccion>
-
-        <div style={{ background: '#fff', borderRadius: 20, padding: '16px 18px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
-          <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4' }}>Sumar a alguien</div>
-          <div style={{ font: '400 11.5px/1.4 Poppins,sans-serif', color: '#8b8079', marginTop: 6 }}>
-            Generá un link para invitar a otro miembro a esta casa.
-          </div>
-          <div
-            onClick={invitando ? undefined : onInvitar}
-            style={{
-              marginTop: 12, background: '#f97a5a', borderRadius: 999, padding: 13, textAlign: 'center', color: '#fff',
-              font: '600 11px/1 Poppins,sans-serif', letterSpacing: '.08em', textTransform: 'uppercase',
-              cursor: invitando ? 'default' : 'pointer', opacity: invitando ? 0.6 : 1, transition: 'opacity 200ms ease',
-            }}
-          >
-            {invitando ? 'Generando…' : 'Generar y copiar link'}
-          </div>
-          {inviteMsg && (
-            <div style={{ font: '400 11.5px/1.5 Poppins,sans-serif', color: '#3d4653', marginTop: 10, wordBreak: 'break-word' }}>
-              {inviteMsg}
             </div>
-          )}
-        </div>
+          ))}
+          {(miembrosError || !miembros) && <div style={{ font: texto(400, 15, 1.5), color: C.gris }}>{miembrosError || 'Cargando…'}</div>}
+        </Desplegable>
 
-        <div
-          onClick={onSalir}
-          style={{
-            background: '#fff', borderRadius: 20, padding: 15, textAlign: 'center', font: '600 11px/1 Poppins,sans-serif',
-            letterSpacing: '.08em', textTransform: 'uppercase', color: '#a2a9b4', cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,.14)',
-          }}
-        >
-          Salir de la cuenta
-        </div>
-      </div>
+        <Desplegable abierto={catsOpen} onToggle={onToggleCats} titulo="Categorías" resumen={catsResumen}>
+          {catsEdit.map((c, i) => (
+            <div key={c.name} style={fila(i)}>
+              <InsigniaCat nombre={c.name} color={c.color} iniciales={c.initials} lado={40} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ font: texto(600, 16), overflowWrap: 'anywhere' }}>{c.name}</div>
+                <div style={{ font: texto(400, 14, 1.4), color: C.gris }}>{c.countLabel}</div>
+              </div>
+              <Quitar que={c.name} onClick={c.onDelete} />
+            </div>
+          ))}
+          <Nuevo valor={newCat} onCambio={onNewCat} onCrear={onAddCat} placeholder="Nueva categoría" />
+        </Desplegable>
+
+        <Desplegable abierto={storesOpen} onToggle={onToggleStores} titulo="Comercios" resumen={storesResumen}>
+          {storesEdit.map((s, i) => (
+            <div key={s.name} style={fila(i)}>
+              <span style={{ color: C.acentoTexto }}><Icono n="pin" /></span>
+              <div style={{ flex: 1, minWidth: 0, font: texto(600, 16), overflowWrap: 'anywhere' }}>{s.name}</div>
+              <Quitar que={s.name} onClick={s.onDelete} />
+            </div>
+          ))}
+          <Nuevo valor={newStore} onCambio={onNewStore} onCrear={onAddStore} placeholder="Nuevo comercio" />
+        </Desplegable>
+
+        <BotonGrande secundario onClick={onSalir} style={{ background: 'transparent', border: `1.5px solid ${C.borde}`, flex: 'none' }}>Salir de la cuenta</BotonGrande>
+      </Cuerpo>
     </>
   );
 }

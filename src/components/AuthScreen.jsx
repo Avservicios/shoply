@@ -1,48 +1,26 @@
 import ShoplyMark from './ShoplyMark.jsx';
+import { Boton, C, Campo, Nota, texto } from './ui.jsx';
 
-function Card({ children }) {
+export function PantallaIngreso({ titulo, bajada, error, onEnviar, accion, enlaces = [], pie, children }) {
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '30px 24px' }}>
-      <div style={{ background: '#f0e6dc', borderRadius: 22, padding: '22px 20px 24px' }}>
-        <ShoplyMark />
-        {children}
+    <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: C.escena, display: 'flex', padding: 'calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
+      <div style={{ margin: 'auto', width: '100%' }}>
+        <form onSubmit={e => { e.preventDefault(); onEnviar(); }} style={{ background: C.tarjeta, color: C.texto, borderRadius: 28, padding: '24px 20px' }}>
+          <ShoplyMark height={52} />
+          <h1 style={{ margin: '22px 0 0', font: texto(700, 26, 1.25) }}>{titulo}</h1>
+          {bajada && <Nota style={{ fontSize: 16, marginTop: 8, overflowWrap: 'anywhere' }}>{bajada}</Nota>}
+          {children && <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>{children}</div>}
+          {error && <div role="alert" style={{ font: texto(500, 15, 1.45), color: C.error, marginTop: 12 }}>{error}</div>}
+          {accion && (
+            <button type="submit" style={{ width: '100%', minHeight: 56, marginTop: 16, borderRadius: 28, background: C.acento, color: C.sobreAcento, font: texto(600, 17), cursor: 'pointer' }}>{accion}</button>
+          )}
+          {enlaces.map((e, i) => (
+            <Boton key={i} onClick={e.onClick} style={{ width: '100%', minHeight: 46, marginTop: i ? 0 : 10, font: texto(500, 16) }}>{e.texto}</Boton>
+          ))}
+        </form>
+        {pie && <div style={{ font: texto(400, 15, 1.5), color: '#dfe3e6', margin: '16px 12px 0', textAlign: 'center' }}>{pie}</div>}
       </div>
-    </div>
-  );
-}
-
-function ErrorText({ children }) {
-  if (!children) return null;
-  return (
-    <div style={{ font: '400 11px/1.5 Poppins,sans-serif', color: '#c0554a', marginTop: 10, textAlign: 'center' }}>
-      {children}
-    </div>
-  );
-}
-
-function BotonPrincipal({ onClick, children }) {
-  return (
-    <div
-      onClick={onClick}
-      style={{
-        marginTop: 14, background: '#f97a5a', borderRadius: 999, padding: 15, textAlign: 'center',
-        color: '#fff', font: '600 11.5px/1 Poppins,sans-serif', letterSpacing: '.08em',
-        textTransform: 'uppercase', cursor: 'pointer',
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function Enlace({ onClick, children, marginTop = 12 }) {
-  return (
-    <div
-      onClick={onClick}
-      style={{ marginTop, textAlign: 'center', font: '500 11.5px/1.4 Poppins,sans-serif', color: '#8b8079', cursor: 'pointer' }}
-    >
-      {children}
-    </div>
+    </main>
   );
 }
 
@@ -55,84 +33,36 @@ export default function AuthScreen({
 }) {
   if (loading) {
     return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ font: '500 12.5px/1.5 Poppins,sans-serif', color: '#c7ccd4' }}>
-          Cargando la lista de la casa…
-        </div>
-      </div>
+      <main role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.escena, color: '#fff', font: texto(500, 17) }}>
+        Cargando la lista de la casa…
+      </main>
     );
   }
 
-  if (recuperarAbierto) {
-    if (recuperarEnviado) {
-      return (
-        <Card>
-          <div style={{ font: '700 22px/1.25 Poppins,sans-serif', color: '#3d4653', marginTop: 8 }}>
-            Revisá tu email
-          </div>
-          <div style={{ font: '400 12.5px/1.6 Poppins,sans-serif', color: '#8b8079', marginTop: 10 }}>
-            Te mandamos un link a <strong>{recuperarEmail}</strong> para elegir una contraseña nueva.
-          </div>
-          <Enlace onClick={onVolverLogin} marginTop={16}>Volver a entrar</Enlace>
-        </Card>
-      );
-    }
+  const volver = [{ texto: 'Volver a entrar', onClick: onVolverLogin }];
+  if (recuperarAbierto && recuperarEnviado) {
     return (
-      <Card>
-        <div style={{ font: '700 22px/1.25 Poppins,sans-serif', color: '#3d4653', marginTop: 8 }}>
-          Recuperar contraseña
-        </div>
-        <div style={{ font: '400 12.5px/1.6 Poppins,sans-serif', color: '#8b8079', marginTop: 8 }}>
-          Te mandamos un link para elegir una contraseña nueva.
-        </div>
-        <input
-          value={recuperarEmail} onChange={onRecuperarEmail} placeholder="tu@email.com" type="email"
-          style={inputStyle({ marginTop: 16 })}
-        />
-        <BotonPrincipal onClick={onEnviarRecuperacion}>Enviar instrucciones</BotonPrincipal>
-        <Enlace onClick={onVolverLogin}>Volver a entrar</Enlace>
-        <ErrorText>{authError}</ErrorText>
-      </Card>
+      <PantallaIngreso titulo="Revisá tu email" onEnviar={onVolverLogin} enlaces={volver}
+        bajada={<>Te mandamos un link a <strong>{recuperarEmail}</strong> para elegir una contraseña nueva.</>} />
+    );
+  }
+  if (recuperarAbierto) {
+    return (
+      <PantallaIngreso titulo="Recuperar contraseña" bajada="Te mandamos un link para elegir una contraseña nueva."
+        error={authError} onEnviar={onEnviarRecuperacion} accion="Enviar instrucciones" enlaces={volver}>
+        <Campo value={recuperarEmail} onChange={onRecuperarEmail} placeholder="tu@email.com" etiqueta="Email" type="email" autoComplete="email" />
+      </PantallaIngreso>
     );
   }
 
+  const enlaces = [{ texto: authAlterna, onClick: onAlterna }];
+  if (!modoAlta) enlaces.push({ texto: '¿Olvidaste tu contraseña?', onClick: onAbrirRecuperar });
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '30px 24px' }}>
-      <div style={{ background: '#f0e6dc', borderRadius: 22, padding: '22px 20px 24px' }}>
-        <ShoplyMark />
-        <div style={{ font: '700 22px/1.25 Poppins,sans-serif', color: '#3d4653', marginTop: 14 }}>
-          {authTitulo}
-        </div>
-        <input
-          value={email} onChange={onEmail} placeholder="tu@email.com" type="email"
-          style={inputStyle({ marginTop: 16 })}
-        />
-        <input
-          value={pass} onChange={onPass} placeholder="Contraseña" type="password"
-          style={inputStyle({ marginTop: 9 })}
-        />
-        {modoAlta && (
-          <input
-            value={casa} onChange={onCasa} placeholder="Nombre de la casa"
-            style={inputStyle({ marginTop: 9 })}
-          />
-        )}
-        <BotonPrincipal onClick={onAuth}>{authAccion}</BotonPrincipal>
-        <Enlace onClick={onAlterna}>{authAlterna}</Enlace>
-        {!modoAlta && <Enlace onClick={onAbrirRecuperar} marginTop={8}>¿Olvidaste tu contraseña?</Enlace>}
-        <ErrorText>{authError}</ErrorText>
-      </div>
-      <div style={{ font: '400 10.5px/1.6 Poppins,sans-serif', color: '#8b93a0', marginTop: 14, textAlign: 'center' }}>
-        La lista, las categorías y los precios se comparten entre todos los miembros de la casa.
-      </div>
-    </div>
+    <PantallaIngreso titulo={authTitulo} error={authError} onEnviar={onAuth} accion={authAccion} enlaces={enlaces}
+      pie="La lista, las categorías y los precios se comparten entre todos los miembros de la casa.">
+      <Campo value={email} onChange={onEmail} placeholder="tu@email.com" etiqueta="Email" type="email" autoComplete="email" />
+      <Campo value={pass} onChange={onPass} placeholder="Contraseña" type="password" autoComplete={modoAlta ? 'new-password' : 'current-password'} />
+      {modoAlta && <Campo value={casa} onChange={onCasa} placeholder="Nombre de la casa" />}
+    </PantallaIngreso>
   );
-}
-
-function inputStyle(extra) {
-  return {
-    width: '100%', boxSizing: 'border-box', border: '1px solid rgba(0,0,0,.09)', borderRadius: 999,
-    padding: '13px 16px', font: '400 13px/1 Poppins,sans-serif', color: '#3d4653', background: '#fff',
-    outline: 'none', ...extra,
-  };
 }

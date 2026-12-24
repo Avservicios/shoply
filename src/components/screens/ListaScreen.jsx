@@ -1,138 +1,103 @@
-import { Fragment } from 'react';
+import { useState } from 'react';
+import { useApariencia } from '../../lib/tema.js';
+import { Boton, BotonGrande, BotonIcono, C, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Subtitulo, Tarjeta, Titulo, YaComprados, texto } from '../ui.jsx';
 
-const ROW_BASE = { height: 36, boxSizing: 'border-box', display: 'flex', alignItems: 'center', padding: '0 12px 0 42px', gap: 11 };
+const Dato = ({ titulo, valor, derecha }) => (
+  <div style={{ textAlign: derecha ? 'right' : 'left' }}>
+    <div style={{ font: texto(400, 15), color: C.sobreCabSuave }}>{titulo}</div>
+    <div style={{ font: texto(700, 32, 1.2) }}>{valor}</div>
+  </div>
+);
 
-function ListaItemRow({ it }) {
-  if (it.locked) {
-    return (
-      <div style={ROW_BASE}>
-        <div style={{ width: 20, height: 20, borderRadius: 5, background: 'rgba(240,230,220,.18)', flex: 'none' }} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ font: '500 13.5px/1.2 Poppins,sans-serif', color: '#8b93a0', textDecoration: 'line-through', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</div>
-          <div style={{ font: '400 9.5px/1.2 Poppins,sans-serif', color: '#727b88', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.hint}</div>
-        </div>
-        <div style={{ font: "600 11.5px/1 'IBM Plex Mono',monospace", color: '#8b93a0', flex: 'none' }}>{it.lockedTotal}</div>
-      </div>
-    );
-  }
-  return (
-    <div style={ROW_BASE}>
-      {it.pending && (
-        <div onClick={it.onToggle} style={{ width: 20, height: 20, borderRadius: 5, border: '1.5px solid rgba(240,230,220,.35)', flex: 'none', cursor: 'pointer' }} />
-      )}
-      {it.done && (
-        <div
-          onClick={it.onToggle}
-          style={{
-            width: 20, height: 20, borderRadius: 5, background: '#f97a5a', flex: 'none', display: 'flex',
-            alignItems: 'center', justifyContent: 'center', color: '#fff', font: '600 11px/1 Poppins,sans-serif', cursor: 'pointer',
-          }}
-        >✓</div>
-      )}
-      <div onClick={it.onCompare} style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>
-        <div style={{ font: '500 13.5px/1.2 Poppins,sans-serif', color: '#f4efe6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</div>
-        <div style={{ font: '400 9.5px/1.2 Poppins,sans-serif', color: '#98a0ac', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.hint}</div>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-        <div onClick={it.onDec} style={{ font: '500 15px/1 Poppins,sans-serif', color: '#8b93a0', cursor: 'pointer', userSelect: 'none', width: 12, textAlign: 'center' }}>−</div>
-        <div style={{ font: "500 11.5px/1 'IBM Plex Mono',monospace", color: '#f4efe6', minWidth: 36, textAlign: 'center' }}>{it.qtyLabel}</div>
-        <div onClick={it.onInc} style={{ font: '500 15px/1 Poppins,sans-serif', color: '#f97a5a', cursor: 'pointer', userSelect: 'none', width: 12, textAlign: 'center' }}>+</div>
-      </div>
-    </div>
-  );
-}
+export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd }) {
+  const gondola = useApariencia().tema === 'gondola';
+  const [filtro, setFiltro] = useState(null);
+  const [verComprados, setVerComprados] = useState(false);
+  const activo = grupos.some(g => g.id === filtro) ? filtro : null; // la categoría filtrada pudo vaciarse
+  const visibles = activo ? grupos.filter(g => g.id === activo) : grupos;
+  const chips = [{ id: null, name: 'Todo' }, ...grupos];
 
-function CategoriaHeaderRow({ g }) {
-  return (
-    <div style={{ ...ROW_BASE, padding: '8px 14px 0 42px', gap: 9 }}>
-      <div style={{
-        width: 20, height: 20, borderRadius: 6, background: g.color, display: 'flex', alignItems: 'center',
-        justifyContent: 'center', font: '600 8px/1 Poppins,sans-serif', color: '#fff', flex: 'none',
-      }}>{g.initials}</div>
-      <div style={{ flex: 1, font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.14em', textTransform: 'uppercase', color: '#e8dfd6' }}>{g.name}</div>
-      <div style={{ font: "500 10.5px/1 'IBM Plex Mono',monospace", color: '#8b93a0' }}>{g.countLabel}</div>
-    </div>
-  );
-}
-
-export default function ListaScreen({ resumenLista, estimadoLabel, grupos, comprarDeNuevo, onOpenScan, onOpenAdd }) {
   return (
     <>
-      <div style={{ background: '#f0e6dc', padding: 'calc(env(safe-area-inset-top, 0px) + 20px) 22px 20px', borderRadius: '0 0 26px 26px', flex: 'none' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ width: 34, height: 34, borderRadius: 999, background: '#e3d4c6' }} />
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ font: '600 17px/1.2 Poppins,sans-serif', color: '#3d4653' }}>Lista de la casa</div>
-            <div style={{ font: '400 11.5px/1.3 Poppins,sans-serif', color: '#8b8079', marginTop: 3 }}>{resumenLista}</div>
-            {estimadoLabel && (
-              <div style={{ font: "600 11.5px/1.3 'IBM Plex Mono',monospace", color: '#f97a5a', marginTop: 4 }}>{estimadoLabel}</div>
-            )}
+      {gondola ? (
+        <Encabezado>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <h1 style={{ margin: 0, font: texto(800, 40, 1.05), letterSpacing: '-1px' }}>{faltan === 0 ? 'Todo listo' : faltan === 1 ? 'Falta 1' : 'Faltan ' + faltan}</h1>
+            <BotonIcono n="mas" s={28} lado={56} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion, borderRadius: 20 }} />
           </div>
-          <div style={{ width: 34, height: 34 }} />
-        </div>
-      </div>
-
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 8px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{
-          position: 'relative',
-          paddingBottom: 30,
-          flex: 1,
-          backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 35px, rgba(240,230,220,.16) 35px, rgba(240,230,220,.16) 36px)',
-        }}>
-          <div style={{ position: 'absolute', top: 0, bottom: 0, left: 30, width: 1, background: 'rgba(249,122,90,.4)' }} />
-          {grupos.map(g => (
-            <Fragment key={g.id}>
-              <CategoriaHeaderRow g={g} />
-              {g.items.map(it => <ListaItemRow key={it.id} it={it} />)}
-            </Fragment>
-          ))}
-        </div>
-
-        {comprarDeNuevo.length > 0 && (
-          <div>
-            <div style={{ font: '600 11px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#9aa3af', padding: '0 4px 10px' }}>
-              Comprar de nuevo
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {comprarDeNuevo.map((fq, i) => (
-                <div
-                  key={i}
-                  onClick={fq.onAdd}
-                  style={{ padding: '9px 13px', borderRadius: 999, background: 'rgba(255,255,255,.1)', color: '#f0e6dc', font: '500 11.5px/1 Poppins,sans-serif', cursor: 'pointer' }}
-                >
-                  {fq.label}
-                </div>
-              ))}
-            </div>
+          {porComprar > 0 && <div style={{ font: texto(500, 18), marginTop: 6 }}>{estimado === '—' ? 'Todavía no hay precios cargados' : 'Unos ' + estimado + ' en total'}</div>}
+          {porComprar > 0 && estimado !== '—' && estimadoNota && <div style={{ font: texto(500, 15), color: C.sobreCabSuave }}>{estimadoNota}</div>}
+        </Encabezado>
+      ) : (
+        <Encabezado>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Titulo>Lista de la casa</Titulo>
+            <BotonIcono n="mas" s={26} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion }} />
           </div>
-        )}
-      </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 14 }}>
+            <Dato titulo="Estimado" valor={estimado} />
+            <Dato titulo="Por comprar" valor={porComprar} derecha />
+          </div>
+          {estimadoNota && <div style={{ font: texto(400, 14), color: C.sobreCabSuave, marginTop: 4 }}>{estimadoNota}</div>}
+        </Encabezado>
+      )}
 
-      <div style={{ padding: '8px 20px 4px', flex: 'none', display: 'flex', gap: 9 }}>
-        <div
-          onClick={onOpenAdd}
-          style={{
-            flex: 1, background: '#f97a5a', borderRadius: 999, padding: 15, textAlign: 'center', color: '#fff',
-            font: '600 12.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase',
-            cursor: 'pointer', boxShadow: '0 6px 16px rgba(249,122,90,.35)',
-          }}
-        >
-          Agregar insumo
-        </div>
-        <div
-          onClick={onOpenScan}
-          style={{
-            width: 52, borderRadius: 999, background: '#fff', display: 'flex', alignItems: 'center',
-            justifyContent: 'center', cursor: 'pointer', boxShadow: '0 6px 16px rgba(0,0,0,.18)', flex: 'none',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 1.5, alignItems: 'stretch', height: 16 }}>
-            {[2, 1, 3, 1, 2, 1].map((w, i) => (
-              <div key={i} style={{ width: w, background: '#3d4653' }} />
+      <Cuerpo>
+        {grupos.length > 1 && (
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', flex: 'none', margin: '0 -16px', padding: '0 16px' }}>
+            {chips.map(c => (
+              <Boton key={c.id || 'todo'} onClick={() => setFiltro(c.id)} aria-pressed={activo === c.id}
+                style={{ height: 44, padding: '0 18px', borderRadius: 22, flex: 'none', font: texto(600, 15), background: activo === c.id ? C.activo : C.tarjeta, color: activo === c.id ? C.sobreActivo : C.texto }}>
+                {c.name}
+              </Boton>
             ))}
           </div>
-        </div>
-      </div>
+        )}
+
+        {grupos.length === 0 && (
+          <Tarjeta style={{ padding: '28px 22px', textAlign: 'center' }}>
+            <div style={{ font: texto(600, 19) }}>No falta nada en casa</div>
+            <div style={{ font: texto(400, 16, 1.5), color: C.gris, margin: '6px 0 18px' }}>Agregá lo que haya que comprar, o escaneá el producto con el botón de abajo.</div>
+            <BotonGrande onClick={onOpenAdd}><Icono n="mas" />Agregar insumo</BotonGrande>
+          </Tarjeta>
+        )}
+
+        {visibles.map(g => (
+          <section key={g.id} style={{ flex: 'none' }}>
+            <Subtitulo style={{ margin: '0 4px 10px' }}>
+              <InsigniaCat nombre={g.name} color={g.color} iniciales={g.initials} />
+              <span style={{ flex: 1 }}>{g.name}</span>
+              <span style={{ font: texto(400, 15), color: C.gris }}>{g.countLabel}</span>
+            </Subtitulo>
+            {gondola ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                {g.items.map(it => <Mosaico key={it.id} it={it} color={g.color} />)}
+              </div>
+            ) : (
+              <Tarjeta style={{ padding: '4px 0' }}>
+                {g.items.map((it, i) => (
+                  <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hint}
+                    derecha={<div style={{ font: texto(600, 17), flex: 'none' }}>{it.qtyLabel}</div>} />
+                ))}
+              </Tarjeta>
+            )}
+          </section>
+        ))}
+
+        {comprarDeNuevo.length > 0 && (
+          <section style={{ flex: 'none' }}>
+            <Subtitulo style={{ margin: '0 4px 10px' }}>Comprar de nuevo</Subtitulo>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {comprarDeNuevo.map(f => (
+                <Boton key={f.label} onClick={f.onAdd} style={{ minHeight: 46, padding: '6px 16px', borderRadius: 23, background: C.tarjeta, gap: 6, font: texto(500, 16) }}>
+                  <Icono n="mas" s={18} />{f.label}
+                </Boton>
+              ))}
+            </div>
+          </section>
+        )}
+        <YaComprados items={comprados} abierto={verComprados} onToggle={() => setVerComprados(v => !v)} />
+      </Cuerpo>
     </>
   );
 }

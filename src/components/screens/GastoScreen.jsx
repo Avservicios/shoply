@@ -1,64 +1,56 @@
-function HistRow({ title, sub, total, color }) {
+import { Barra, C, Cuerpo, Encabezado, InsigniaCat, Subtitulo, Tarjeta, Titulo, texto } from '../ui.jsx';
+
+function Compras({ titulo, filas, vacio }) {
+  if (!filas.length && !vacio) return null;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '11px 16px', borderTop: '1px solid rgba(0,0,0,.05)' }}>
-      <div style={{ flex: 1 }}>
-        <div style={{ font: '500 13.5px/1.3 Poppins,sans-serif', color: '#3d4653' }}>{title}</div>
-        <div style={{ font: '400 10.5px/1.4 Poppins,sans-serif', color: '#a2a9b4' }}>{sub}</div>
-      </div>
-      <div style={{ font: "600 13px/1 'IBM Plex Mono',monospace", color }}>{total}</div>
-    </div>
+    <section style={{ flex: 'none' }}>
+      <Subtitulo style={{ margin: '0 4px 10px' }}>{titulo}</Subtitulo>
+      <Tarjeta style={{ padding: '4px 18px' }}>
+        {filas.map((f, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 68, borderTop: i ? `1px solid ${C.linea}` : 'none' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ font: texto(600, 17), overflowWrap: 'anywhere' }}>{f.title}</div>
+              <div style={{ font: texto(400, 14, 1.4), color: C.gris }}>{f.sub}</div>
+            </div>
+            <div style={{ font: texto(600, 17), flex: 'none' }}>{f.total}</div>
+          </div>
+        ))}
+        {!filas.length && <div style={{ font: texto(400, 16, 1.5), color: C.gris, padding: '16px 0' }}>{vacio}</div>}
+      </Tarjeta>
+    </section>
   );
 }
 
-export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCursoLabel, tiles, hayCerradas, sesiones, historial }) {
+export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurso, tiles, sesiones, historial }) {
   return (
     <>
-      <div style={{ background: '#f0e6dc', padding: 'calc(env(safe-area-inset-top, 0px) + 20px) 22px 18px', borderRadius: '0 0 26px 26px', flex: 'none', textAlign: 'center' }}>
-        <div style={{ font: '600 17px/1.2 Poppins,sans-serif', color: '#3d4653' }}>Gasto de la casa</div>
-        <div style={{ font: '400 11.5px/1.3 Poppins,sans-serif', color: '#8b8079', marginTop: 3 }}>{mes}</div>
-      </div>
-
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 8px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ background: '#fff', borderRadius: 20, padding: '20px 18px', boxShadow: '0 6px 18px rgba(0,0,0,.14)', textAlign: 'center' }}>
-          <div style={{ font: '400 11px/1.3 Poppins,sans-serif', letterSpacing: '.08em', textTransform: 'uppercase', color: '#a2a9b4' }}>Total del mes</div>
-          <div style={{ font: '700 32px/1.2 Poppins,sans-serif', color: '#3d4653', marginTop: 4 }}>{totalMesLabel}</div>
-          <div style={{ font: '400 11.5px/1.4 Poppins,sans-serif', color: '#f97a5a', marginTop: 4 }}>{ahorroNota}</div>
-        </div>
-
-        <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#9aa3af', padding: '2px 4px 0' }}>
-          {compraCursoLabel}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11 }}>
-          {tiles.map((t, i) => (
-            <div key={i} style={{ background: '#fff', borderRadius: 18, padding: 15, boxShadow: '0 6px 18px rgba(0,0,0,.14)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9 }}>
-              <div style={{
-                width: 40, height: 40, borderRadius: 13, background: t.color, display: 'flex', alignItems: 'center',
-                justifyContent: 'center', font: '600 12px/1 Poppins,sans-serif', color: '#fff',
-              }}>{t.initials}</div>
-              <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.08em', textTransform: 'uppercase', color: '#3d4653' }}>{t.name}</div>
-              <div style={{ font: "500 12px/1 'IBM Plex Mono',monospace", color: '#f97a5a' }}>{t.total}</div>
-              <div style={{ font: '400 10px/1 Poppins,sans-serif', color: '#a2a9b4' }}>{t.share}</div>
-            </div>
-          ))}
-        </div>
-
-        {hayCerradas && (
-          <div style={{ background: '#fff', borderRadius: 20, padding: '6px 4px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
-            <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4', padding: '14px 16px 8px' }}>
-              Salida de hoy, por comercio
-            </div>
-            {sesiones.map((x, i) => <HistRow key={i} title={x.title} sub={x.sub} total={x.total} color="#f97a5a" />)}
-          </div>
+      <Encabezado>
+        <Titulo>Gasto de la casa</Titulo>
+        <div style={{ font: texto(400, 16), color: C.sobreCabSuave, marginTop: 14 }}>{mes}</div>
+        <div style={{ font: texto(700, 44, 1.2), letterSpacing: '-1px' }}>{totalMesLabel}</div>
+        <div style={{ font: texto(400, 15), color: C.sobreCabSuave, marginTop: 2 }}>{ahorroNota}</div>
+      </Encabezado>
+      <Cuerpo>
+        {tiles.length > 0 && (
+          <section style={{ flex: 'none' }}>
+            <Subtitulo style={{ margin: '0 4px 10px' }}><span style={{ flex: 1 }}>Hoy por categoría</span><span>{compraCurso}</span></Subtitulo>
+            <Tarjeta style={{ padding: '18px 18px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+              {tiles.map(t => (
+                <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <InsigniaCat nombre={t.name} color={t.color} iniciales={t.initials} lado={46} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, font: texto(600, 17), marginBottom: 6 }}><span>{t.name}</span><span>{t.total}</span></div>
+                    <Barra pct={t.pct} color={C.texto} alto={8} />
+                    <div style={{ font: texto(400, 14), color: C.gris, marginTop: 4 }}>{t.share}</div>
+                  </div>
+                </div>
+              ))}
+            </Tarjeta>
+          </section>
         )}
-
-        <div style={{ background: '#fff', borderRadius: 20, padding: '6px 4px', boxShadow: '0 6px 18px rgba(0,0,0,.14)' }}>
-          <div style={{ font: '600 10.5px/1 Poppins,sans-serif', letterSpacing: '.1em', textTransform: 'uppercase', color: '#a2a9b4', padding: '14px 16px 8px' }}>
-            Compras anteriores
-          </div>
-          {historial.map((h, i) => <HistRow key={i} title={h.title} sub={h.sub} total={h.total} color="#3d4653" />)}
-        </div>
-      </div>
+        <Compras titulo="Compras de hoy" filas={sesiones} />
+        <Compras titulo="Compras anteriores" filas={historial} vacio="Cuando cierres compras, las vas a ver acá." />
+      </Cuerpo>
     </>
   );
 }

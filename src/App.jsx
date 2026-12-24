@@ -167,6 +167,13 @@ export default class App extends React.Component {
     this.guardar('setDone', { id: it.id, done: !it.done });
   }
 
+  ponerPrecio(it, precio) {
+    const comercio = this.state.store;
+    this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: { ...i.prices, [comercio]: precio }, priceStore: comercio }));
+    this.guardar('setPrice', { id: it.id, precio, comercio });
+    this.guardar('guardarPrecio', { comercio, name: it.name, precio, unit: it.unit });
+  }
+
   step(it, d) {
     const q = Math.max(1, it.qty + d);
     this.patch(it.id, () => ({ qty: q }));
@@ -283,16 +290,20 @@ export default class App extends React.Component {
     const decorate = it => {
       const ref = priceIn(it, s.store);
       const hint = it.unitPrice != null
-        ? it.qty + ' × ' + fmt(it.unitPrice, MONEDA) + ' · ' + storeName(s.stores, it.priceStore || s.store)
-        : (ref != null ? 'Ref. ' + fmt(ref, MONEDA) + ' en ' + storeName(s.stores, s.store) : 'Sin precio cargado');
+        ? fmt(it.unitPrice, MONEDA) + ' en ' + storeName(s.stores, it.priceStore || s.store)
+        : (ref != null ? fmt(ref, MONEDA) + ' en ' + storeName(s.stores, s.store) : 'Sin precio cargado');
       return {
         id: it.id, name: it.name, qtyLabel: qtyLabel(it),
         hint: it.locked ? ('Comprado en ' + storeName(s.stores, it.boughtStore) + ' · ' + it.qty + ' × ' + fmt(it.unitPrice, MONEDA)) : hint,
+        hintCompra: qtyLabel(it) + (it.unitPrice != null ? ' a ' + fmt(it.unitPrice, MONEDA) : ', falta el precio'),
         locked: !!it.locked, editable: !it.locked,
         lockedTotal: it.locked ? fmt(it.unitPrice * it.qty, MONEDA) : '',
         done: !!it.done && !it.locked, pending: !it.done && !it.locked,
         hasPrice: it.unitPrice != null, noPrice: it.unitPrice == null,
         subtotalLabel: it.unitPrice != null ? fmt(it.unitPrice * it.qty, MONEDA) : '—',
+        qty: it.qty, unit: it.unit, unitPrice: it.unitPrice, precioRef: ref,
+        cat: s.cats.find(c => c.id === it.cat) || null,
+        onPonerPrecio: n => self.ponerPrecio(it, n),
         onToggle: () => self.toggle(it),
         onInc: () => self.step(it, 1),
         onDec: () => self.step(it, -1),
@@ -301,11 +312,13 @@ export default class App extends React.Component {
       };
     };
 
-    const grupos = s.cats.map(c => {
-      const list = s.items.filter(i => i.cat === c.id);
+    // si se borró una categoría, sus insumos se siguen viendo en "Otros"
+    const huerfano = i => !s.cats.some(c => c.id === i.cat);
+    const grupos = s.cats.concat([{ id: 'otros', name: 'Otros', color: '#cfd4db', otros: true }]).map(c => {
+      const list = s.items.filter(i => !i.locked && (c.otros ? huerfano(i) : i.cat === c.id));
       return {
         id: c.id, name: c.name, color: c.color, initials: ini(c.name),
-        countLabel: list.filter(i => i.done).length + '/' + list.length, items: list.map(decorate),
+        countLabel: list.length === 1 ? '1 insumo' : list.length + ' insumos', items: list.map(decorate),
       };
     }).filter(g => g.items.length > 0);
 
@@ -322,10 +335,9 @@ export default class App extends React.Component {
         estimadoConPrecio++;
       }
     });
-    const estimadoLabel = estimadoConPrecio === 0 ? '' : (
-      'Estimado ' + fmt(estimadoLista, MONEDA) +
-      (estimadoConPrecio < pendientes.length ? ' (' + estimadoConPrecio + ' de ' + pendientes.length + ' con precio de referencia)' : '')
-    );
+    const estimadoNota = estimadoConPrecio < pendientes.length
+      ? (estimadoConPrecio ? 'Con precio en ' + estimadoConPrecio + ' de ' + pendientes.length + ' insumos' : 'Todavía no hay precios cargados') : '';
+    const comprados = s.items.filter(i => i.locked).map(decorate);
 
     const nombresActivos = new Set(s.items.filter(i => !i.locked).map(i => i.name.trim().toLowerCase()));
     const porNombre = new Map();
@@ -339,13 +351,14 @@ export default class App extends React.Component {
       .sort((a, b) => b.count - a.count)
       .slice(0, 8)
       .map(f => ({
-        label: '+ ' + f.name,
+        label: f.name,
         onAdd: () => self.guardar('addItem', { name: f.name, cat: f.cat, qty: f.qty, unit: f.unit }).then(() => self.refrescar()),
       }));
 
     const total = this.total(), budget = this.budget();
-    const restante = Math.max(0, budget - total);
-    const pct = Math.min(100, Math.round(total / budget * 100));
+    const excedido = total > budget;
+    const restante = Math.abs(budget - total);
+    const pct = Math.min(100, budget ? Math.round(total / budget * 100) : (total ? 100 : 0));
     const hechos = s.items.filter(i => i.done && !i.locked).length;
     const bloqueados = s.items.filter(i => i.locked).length;
     const pendientesItems = s.items.filter(i => !i.locked).length;
@@ -364,7 +377,7 @@ export default class App extends React.Component {
 
     const tabs = TAB_DEFS.map(([id, name]) => ({
       id, name,
-      bg: s.tab === id ? '#f97a5a' : '#ffffff', color: s.tab === id ? '#ffffff' : '#a2a9b4',
+      activa: s.tab === id,
       onPick: () => self.setState({ tab: id, addOpen: false, priceId: null, compareId: null }),
     }));
 
@@ -377,21 +390,20 @@ export default class App extends React.Component {
       const min = vals.reduce((a, x) => Math.min(a, x.v), Infinity);
       const maxV = vals.reduce((a, x) => Math.max(a, x.v), 1);
       compareRows = vals.map(x => ({
-        store: x.st.name, price: fmt(x.v, MONEDA), pct: Math.round(x.v / maxV * 100) + '%',
-        fill: x.v === min ? '#f97a5a' : '#e4dcd4',
+        store: x.st.name, price: fmt(x.v, MONEDA), pct: Math.round(x.v / maxV * 100),
+        barato: x.v === min,
       }));
       const best = vals.find(x => x.v === min);
-      if (best) compareNota = 'Más barato en ' + best.st.name + '. Con ' + cmp.qty + ' ' + cmp.unit + ' ahorrás ' + fmt((maxV - min) * cmp.qty, MONEDA) + ' contra el más caro.';
+      if (vals.length === 1) compareNota = 'Por ahora sólo hay precio de ' + best.st.name + '.';
+      else if (best && maxV > min) compareNota = 'Más barato en ' + best.st.name + '. Con ' + qtyLabel(cmp) + ' ahorrás ' + fmt((maxV - min) * cmp.qty, MONEDA) + ' contra el más caro.';
+      else if (best) compareNota = 'Sale lo mismo en todos los comercios con precio.';
+      else compareNota = 'Todavía no hay precios guardados de este producto.';
     }
 
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '00', '←'].map(k => ({
       label: k,
-      bg: k === '←' ? 'rgba(249,122,90,0.14)' : '#f6f1ec',
-      color: k === '←' ? '#f97a5a' : '#3d4653',
       onTap: () => self.setState(st => ({ draft: k === '←' ? st.draft.slice(0, -1) : (st.draft + k).slice(0, 8) })),
     }));
-
-    const bars = [0.5, 0.72, 0.4, 0.86, 0.61, 0.95, Math.max(0.2, pct / 100)];
 
     const mostrarBanner = s.sinRed || s.pendientes > 0;
     const redTexto = s.sinRed
@@ -405,31 +417,32 @@ export default class App extends React.Component {
       <div className="app-shell">
         {s.tab === 'lista' && (
           <ListaScreen
-            resumenLista={s.items.length + ' insumos · ' + (hechos + bloqueados) + ' listos · ' + grupos.length + ' categorías'}
-            estimadoLabel={estimadoLabel}
+            estimado={estimadoConPrecio ? fmt(estimadoLista, MONEDA) : '—'}
+            estimadoNota={estimadoNota}
+            porComprar={pendientes.length}
+            faltan={pendientes.filter(i => !i.done).length}
             grupos={grupos}
+            comprados={comprados}
             comprarDeNuevo={comprarDeNuevo}
-            onOpenScan={() => self.abrirEscaneo()}
             onOpenAdd={() => self.setState({ addOpen: true })}
           />
         )}
 
         {s.tab === 'comprando' && (
           <ComprandoScreen
-            salidaLabel={s.sessions.length ? ('Compra ' + (s.sessions.length + 1) + ' de la salida · cerradas ' + fmt(this.cerradoTotal(), MONEDA)) : 'Primera compra de la salida'}
             presupuestoMonto={fmt(budget, MONEDA)}
             comercioActual={storeName(s.stores, s.store)}
             onOpenStoreSheet={() => self.setState({ storeSheet: true, geo: 'idle', storeDraft: '' })}
-            bandBg={pct > 90 ? '#f4525c' : '#3cc47c'}
+            excedido={excedido}
+            pct={pct}
             restanteLabel={fmt(restante, MONEDA)}
             totalLabel={fmt(total, MONEDA)}
-            miniBars={bars.map((h, i) => ({ h: Math.round(h * 44) + 'px', color: i === bars.length - 1 ? '#f97a5a' : '#dfe3e8' }))}
-            avanceNota={hechos + ' de ' + pendientesItems + ' insumos cargados acá · ' + pct + '% del presupuesto' + (bloqueados ? (' · ' + bloqueados + ' ya comprados antes') : '')}
+            avanceNota={hechos + ' de ' + pendientesItems + ' en el carrito' + (sesionesHoy.length ? '. Hoy ya cerraste compras por ' + fmt(cerradoHoyTotal, MONEDA) : '')}
             avisoVisible={!!s.aviso}
             avisoTexto={s.aviso || ''}
             onCerrarAviso={() => self.setState({ aviso: null })}
-            compraItems={s.items.filter(i => !i.locked).map(decorate).concat(s.items.filter(i => i.locked).map(decorate))}
-            onOpenScan={() => self.abrirEscaneo()}
+            compraItems={s.items.filter(i => !i.locked).map(decorate)}
+            comprados={comprados}
             onCerrarCompra={() => {
               const compradas = s.items.filter(i => i.done && !i.locked && i.unitPrice != null);
               if (!compradas.length) {
@@ -443,7 +456,7 @@ export default class App extends React.Component {
               self.guardar('cerrar', { comercio: s.store }).then(() => self.refrescar());
               self.setState(st => ({
                 items: st.items.map(i => (i.done && !i.locked && i.unitPrice != null) ? Object.assign({}, i, { locked: true, boughtStore: st.store }) : i),
-                sessions: st.sessions.concat([{ store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
+                sessions: st.sessions.concat([{ fecha: hoyISO(), store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
                 store: proximo ? proximo.id : st.store,
                 aviso: 'Compra en ' + nombre + ' cerrada por ' + fmt(tot, MONEDA) + '. ' + (proximo ? ('Seguís en ' + proximo.name + ' con lo que falta.') : 'Elegí otro comercio o agregá uno en Ajustes.'),
               }));
@@ -458,8 +471,8 @@ export default class App extends React.Component {
             ahorroNota={s.sessions.length
               ? (s.sessions.length + (s.sessions.length === 1 ? ' compra cerrada · promedio ' : ' compras cerradas · promedio ') + fmt(this.cerradoTotal() / s.sessions.length, MONEDA))
               : 'Todavía no cerraste ninguna compra'}
-            compraCursoLabel={'Salida de hoy por categoría · ' + fmt(cerradoHoyTotal + total, MONEDA)}
-            tiles={catTotals.map(c => ({ name: c.name, color: c.color, initials: ini(c.name), total: fmt(c.raw, MONEDA), share: Math.round(c.raw / sum * 100) + '% del total' }))}
+            compraCurso={fmt(cerradoHoyTotal + total, MONEDA)}
+            tiles={catTotals.map(c => ({ name: c.name, color: c.color, initials: ini(c.name), total: fmt(c.raw, MONEDA), pct: Math.round(c.raw / sum * 100), share: Math.round(c.raw / sum * 100) + '% del total' }))}
             hayCerradas={sesionesHoy.length > 0}
             sesiones={sesionesHoy.map((x, i) => ({
               title: 'Compra ' + (i + 1) + ' · ' + x.storeName,
@@ -552,7 +565,7 @@ export default class App extends React.Component {
         )}
 
         {mostrarBanner && <OfflineBanner text={redTexto} onSync={() => this.sincronizar()} />}
-        <TabBar tabs={tabs} />
+        <TabBar tabs={tabs} onScan={() => { onCloseSheets(); self.abrirEscaneo(); }} />
 
         <div
           onClick={onCloseSheets}
@@ -567,8 +580,7 @@ export default class App extends React.Component {
           open={!!s.storeSheet}
           storePick={s.stores.map(st => ({
             name: st.name,
-            bg: s.store === st.id ? 'rgba(249,122,90,.12)' : '#faf7f4',
-            border: s.store === st.id ? '#f97a5a' : 'rgba(0,0,0,.06)',
+            elegido: s.store === st.id,
             onPick: () => self.setState({ store: st.id, storeSheet: false }),
           }))}
           storeDraft={s.storeDraft || ''}
@@ -595,12 +607,12 @@ export default class App extends React.Component {
                 self.setState({ geo: 'listo', geoName: 'Comercio nuevo acá', geoId: null, geoLat: pos.lat, geoLng: pos.lng, geoDetalle: 'Ninguno guardado cerca · se crea con tu ubicación' });
               }
             } catch (e) {
-              self.setState({ geo: 'listo', geoName: 'No pudimos ubicarte', geoId: null, geoDetalle: 'Revisá el permiso de ubicación y probá de nuevo' });
+              self.setState({ geo: 'listo', geoName: 'No pudimos ubicarte', geoId: null, geoLat: null, geoLng: null, geoDetalle: 'Revisá el permiso de ubicación y probá de nuevo' });
             }
           }}
           geoNombre={s.geoName || ''}
           geoDetalle={s.geoDetalle || ''}
-          onGeoUsar={() => {
+          onGeoUsar={!s.geoId && s.geoLat == null ? null : () => {
             if (s.geoId) { self.setState({ store: s.geoId, storeSheet: false, geo: 'idle' }); return; }
             const n = s.geoName; if (!n) return;
             self.setState({ storeSheet: false, geo: 'idle' });
@@ -619,27 +631,21 @@ export default class App extends React.Component {
           draftLabel={fmt(draftNum, MONEDA)}
           draftNota={priceItem ? ('Cantidad ' + qtyLabel(priceItem) + ' → subtotal ' + fmt(draftNum * priceItem.qty, MONEDA)) : ''}
           montosRapidos={[500, 1000, 2500, 5000].map(v => ({
-            label: fmt(v, MONEDA).replace(MONEDA + ' ', ''),
+            label: fmt(v, '').trim(),
             onTap: () => self.setState({ draft: String(v) }),
           }))}
           keys={keys}
           onClose={onCloseSheets}
-          onOk={() => {
-            const it = priceItem; if (!it) return;
-            self.patch(it.id, i => {
-              const pr = Object.assign({}, i.prices); pr[s.store] = draftNum;
-              return { unitPrice: draftNum, done: true, prices: pr, priceStore: s.store };
-            });
-            self.setState({ priceId: null, draft: '' });
-            self.guardar('setPrice', { id: it.id, precio: draftNum, comercio: s.store });
-            self.guardar('guardarPrecio', { comercio: s.store, name: it.name, precio: draftNum, unit: it.unit });
-          }}
+          onOk={() => { if (priceItem) self.ponerPrecio(priceItem, draftNum); self.setState({ priceId: null, draft: '' }); }}
         />
 
         <CompareSheet
           open={!!cmp}
           name={cmp ? cmp.name : ''}
-          barcode={cmp ? ('Código ' + cmp.code) : ''}
+          barcode={cmp && /\d/.test(cmp.code || '') ? 'Código ' + cmp.code : ''}
+          qtyLabel={cmp ? qtyLabel(cmp) : ''}
+          onQtyUp={() => cmp && self.step(cmp, 1)}
+          onQtyDown={() => cmp && self.step(cmp, -1)}
           rows={compareRows}
           nota={compareNota}
           onClose={onCloseSheets}
@@ -668,16 +674,14 @@ export default class App extends React.Component {
           onName={e => self.setState({ addName: e.target.value })}
           cats={s.cats.map(c => ({
             name: c.name, color: c.color, initials: ini(c.name),
-            cardBg: s.addCat === c.id ? 'rgba(249,122,90,0.1)' : '#faf7f4',
-            border: s.addCat === c.id ? '#f97a5a' : 'rgba(0,0,0,0.06)',
-            textColor: s.addCat === c.id ? '#3d4653' : '#8b8079',
+            elegida: s.addCat === c.id,
             onPick: () => self.setState({ addCat: c.id }),
           }))}
           qtyLabel={s.addQty + ' ' + s.addUnit}
           onQtyUp={() => self.setState(st => ({ addQty: st.addQty + 1 }))}
           onQtyDown={() => self.setState(st => ({ addQty: Math.max(1, st.addQty - 1) }))}
           units={['u', 'kg', 'L'].map(u => ({
-            name: u, bg: s.addUnit === u ? '#3d4653' : '#f6f1ec', color: s.addUnit === u ? '#ffffff' : '#8b8079',
+            name: u, nombreLargo: { u: 'Unidades', kg: 'Kilos', L: 'Litros' }[u], elegida: s.addUnit === u,
             onPick: () => self.setState({ addUnit: u }),
           }))}
           onClose={onCloseSheets}

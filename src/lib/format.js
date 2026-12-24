@@ -1,5 +1,5 @@
 export function fmt(n, moneda = '$') {
-  return moneda + ' ' + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return moneda + '\u00a0' + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 export function ini(name) {
