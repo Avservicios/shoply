@@ -8,7 +8,16 @@ export function ini(name) {
 }
 
 export function qtyLabel(it) {
-  return it.qty + ' ' + it.unit;
+  return cantidad(it.qty) + ' ' + it.unit;
+}
+
+export const cantidad = q => String(Math.round(q * 1000) / 1000).replace('.', ',');
+
+// Lo que se pesa o se mide va de a medio (y de a cuarto por debajo de uno); el resto, de a uno.
+export function otraCantidad(q, unidad, d) {
+  if (unidad === 'u') return Math.max(1, Math.round(q) + d);
+  const paso = q < 1 || (q === 1 && d < 0) ? 0.25 : 0.5;
+  return Math.max(0.25, q + d * paso);
 }
 
 export function storeName(stores, id) {

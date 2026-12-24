@@ -98,7 +98,10 @@ export async function cargar(hogarId) {
     c.from('v_ultimo_precio').select('*').eq('hogar_id', hogarId),
   ]);
   const mapaPrecios = {};
+  const archivados = new Set((coms.data || []).filter(x => x.archivado).map(x => x.id));
+  const nombreCom = id => ((coms.data || []).find(k => k.id === id) || {}).nombre || '—';
   (precios.data || []).forEach(p => {
+    if (archivados.has(p.comercio_id) || !(Number(p.precio_unitario) > 0)) return;
     mapaPrecios[p.nombre] = mapaPrecios[p.nombre] || {};
     mapaPrecios[p.nombre][p.comercio_id] = Number(p.precio_unitario);
   });
@@ -108,16 +111,20 @@ export async function cargar(hogarId) {
     // null: la base todavía no tiene corrido supabase/comunidad.sql
     comparte: hg.data && 'comparte_precios' in hg.data ? hg.data.comparte_precios : null,
     cats: (cats.data || []).map(x => ({ id: x.id, name: x.nombre, color: x.color })),
-    stores: (coms.data || []).map(x => ({ id: x.id, name: x.nombre, localId: x.local_id || null })),
-    items: (items.data || []).map(x => ({
+    stores: (coms.data || []).filter(x => !x.archivado).map(x => ({ id: x.id, name: x.nombre, localId: x.local_id || null })),
+    items: (items.data || []).map(x => {
+      const compra = x.compra_id ? (compras.data || []).find(k => k.id === x.compra_id) : null;
+      return {
       id: x.id, name: x.nombre, cat: x.categoria_id, qty: Number(x.cantidad), unit: x.unidad,
       unitPrice: x.precio_unitario == null ? null : Number(x.precio_unitario),
       priceStore: x.precio_comercio_id, done: !!x.tildado,
-      locked: !!x.compra_id, boughtStore: x.compra_id ? (compras.data || []).find(k => k.id === x.compra_id)?.comercio_id : null,
+      priceStoreName: x.precio_comercio_id ? nombreCom(x.precio_comercio_id) : null,
+      locked: !!x.compra_id, boughtName: compra ? nombreCom(compra.comercio_id) : '—', boughtDate: compra ? compra.fecha : null,
       code: x.codigo_barras || 'sin código', prices: mapaPrecios[x.nombre] || {},
-    })),
+      };
+    }),
     sessions: (compras.data || []).filter(x => x.cerrada_en).map(x => ({
-      id: x.id, store: x.comercio_id, storeName: ((coms.data || []).find(k => k.id === x.comercio_id) || {}).nombre || '—',
+      id: x.id, store: x.comercio_id, storeName: nombreCom(x.comercio_id),
       total: Number(x.total), fecha: x.fecha, count: (items.data || []).filter(i => i.compra_id === x.id).length,
     })),
   };
@@ -136,14 +143,25 @@ const OPS = {
   }),
   setQty: (c, p) => c.from('lista_items').update({ cantidad: p.qty }).eq('id', p.id),
   setDone: (c, p) => c.from('lista_items').update({ tildado: p.done }).eq('id', p.id),
+  editItem: (c, p) => c.from('lista_items').update({ nombre: p.name, categoria_id: p.cat }).eq('id', p.id),
   delItem: (c, p) => c.from('lista_items').delete().eq('id', p.id),
   setPrice: (c, p) => c.from('lista_items').update({
     precio_unitario: p.precio, precio_comercio_id: p.comercio, tildado: true,
   }).eq('id', p.id),
   addCat: (c, p) => c.from('categorias').insert({ hogar_id: p.hogarId, nombre: p.name, color: p.color }),
   delCat: (c, p) => c.from('categorias').delete().eq('id', p.id),
-  addStore: (c, p) => c.from('comercios').insert({ hogar_id: p.hogarId, nombre: p.name, lat: p.lat, lng: p.lng }),
-  delStore: (c, p) => c.from('comercios').delete().eq('id', p.id),
+  addStore: async (c, p) => {
+    const r = await c.from('comercios').insert({ hogar_id: p.hogarId, nombre: p.name, lat: p.lat, lng: p.lng });
+    // el nombre ya existe: si estaba archivado, vuelve
+    if (r.error && r.error.code === '23505') return c.from('comercios').update({ archivado: false }).eq('hogar_id', p.hogarId).eq('nombre', p.name);
+    return r;
+  },
+  // con compras no se puede borrar sin perder el historial: se archiva (supabase/arreglos.sql)
+  delStore: async (c, p) => {
+    const r = await c.from('comercios').delete().eq('id', p.id);
+    if (r.error && r.error.code === '23503') return c.from('comercios').update({ archivado: true }).eq('id', p.id);
+    return r;
+  },
   setBudget: (c, p) => c.from('hogares').update({ presupuesto_compra: p.monto }).eq('id', p.hogarId),
   cerrar: (c, p) => c.rpc('cerrar_compra', { p_hogar: p.hogarId, p_comercio: p.comercio }),
   guardarPrecio: (c, p) => c.from('precios').insert({
@@ -158,6 +176,9 @@ function cola() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]
 function guardarCola(q) { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (e) {} }
 export function pendientes() { return cola().length; }
 
+// La base rechazó el dato en sí: reintentar daría siempre lo mismo y trabaría la cola.
+const sinArreglo = e => /^(22|23)\d{3}$|^22P02$|^PGRST204$/.test((e && e.code) || '');
+
 export async function op(nombre, params) {
   const fn = OPS[nombre];
   if (!fn) throw new Error('op desconocida: ' + nombre);
@@ -168,6 +189,7 @@ export async function op(nombre, params) {
     if (r && r.error) throw r.error;
     return r;
   } catch (e) {
+    if (sinArreglo(e)) { console.error('[' + nombre + ']', e); return { rechazado: true, error: e.message }; }
     guardarCola(cola().concat([{ nombre, params }]));
     return { encolado: true, error: e.message };
   }
@@ -183,7 +205,7 @@ export async function sincronizar() {
       const c = await client();
       const r = await OPS[t.nombre](c, t.params);
       if (r && r.error) throw r.error;
-    } catch (e) { fallidas.push(t); }
+    } catch (e) { if (!sinArreglo(e)) fallidas.push(t); }
   }
   guardarCola(fallidas);
   return q.length - fallidas.length;
@@ -257,7 +279,7 @@ export async function comerciosCerca(hogarId, lat, lng) {
   const c = await client();
   const { data } = await c.from('comercios').select('*').eq('hogar_id', hogarId).not('lat', 'is', null);
   const R = 6371000;
-  return (data || []).map(x => {
+  return (data || []).filter(x => !x.archivado).map(x => {
     const dLat = (x.lat - lat) * Math.PI / 180, dLng = (x.lng - lng) * Math.PI / 180;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(x.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
     return { id: x.id, name: x.nombre, metros: Math.round(2 * R * Math.asin(Math.sqrt(a))) };

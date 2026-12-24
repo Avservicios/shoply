@@ -38,6 +38,7 @@ create table comercios (
   direccion text,
   lat double precision,
   lng double precision,
+  archivado boolean not null default false, -- quitado, pero con compras en el historial
   unique (hogar_id, nombre)
 );
 

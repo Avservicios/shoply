@@ -1,7 +1,7 @@
-import { Boton, BotonGrande, C, Hoja, Icono, Nota, texto } from '../ui.jsx';
+import { Boton, BotonConDato, C, Hoja, Icono, Nota, texto } from '../ui.jsx';
 
 export default function PriceSheet({
-  open, itemName, itemHint, draftLabel, draftNota, montosRapidos, keys, onClose, onOk,
+  open, sinPrecio, itemName, itemHint, draftLabel, draftNota, montosRapidos, keys, onClose, onOk,
 }) {
   return (
     <Hoja open={open} titulo={itemName} onClose={onClose}>
@@ -23,7 +23,7 @@ export default function PriceSheet({
           </Boton>
         ))}
       </div>
-      <BotonGrande onClick={onOk}>Guardar precio</BotonGrande>
+      <BotonConDato falta={sinPrecio && 'Poné el precio'} onClick={onOk}>Guardar precio</BotonConDato>
     </Hoja>
   );
 }

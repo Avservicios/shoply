@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useApariencia } from '../../lib/tema.js';
-import { BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
+import { Boton, BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Nota, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
 
-export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd, onConviene }) {
+export default function ListaScreen({ estimado, estimadoNota, cobertura, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd, onConviene }) {
   const gondola = useApariencia().tema === 'gondola';
   const [filtro, setFiltro] = useState(null);
   const verComprados = filtro === 'comprados' && comprados.length > 0;
   const activo = grupos.some(g => g.id === filtro) ? filtro : null; // la categoría filtrada pudo vaciarse
-  const visibles = (activo ? grupos.filter(g => g.id === activo) : grupos).flatMap(g => g.items.map(it => ({ it, g })));
+  const visibles = (activo ? grupos.filter(g => g.id === activo) : grupos).flatMap(g => g.items.map(it => ({ it, g }))).sort((a, b) => a.it.done - b.it.done); // lo tildado, al final
   const sinPrecios = estimado === '—';
   const cuantos = faltan === 0 ? 'Todo listo' : faltan === 1 ? 'Falta 1' : 'Faltan ' + faltan;
 
@@ -18,19 +18,30 @@ export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan
           {gondola ? <h1 style={{ margin: 0, font: texto(800, 36, 1.1), letterSpacing: '-1px' }}>{cuantos}</h1> : <Titulo>Lista de la casa</Titulo>}
           <BotonIcono n="mas" s={26} onClick={onOpenAdd} etiqueta="Agregar insumo" style={{ background: C.cabAccion, color: C.sobreCabAccion, borderRadius: gondola ? 18 : '50%' }} />
         </div>
-        {porComprar > 0 && (
+        {porComprar > 0 && (onConviene ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+            <div style={{ minWidth: 0 }}>
+              {!sinPrecios && <div style={{ font: texto(700, gondola ? 22 : 28, 1.2) }}>{estimado}</div>}
+              <div style={{ font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>
+                {[!gondola && cuantos, sinPrecios ? 'sin precios cargados' : cobertura || 'estimado'].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+            <Boton onClick={onConviene} aria-haspopup="dialog" style={{ flex: 'none', minHeight: 44, padding: '0 12px 0 9px', borderRadius: 22, gap: 6, background: C.cabBoton, color: C.sobreCabBoton, font: texto(600, 14, 1.2) }}>
+              <Icono n="pin" s={18} />Dónde conviene
+            </Boton>
+          </div>
+        ) : (
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 12px', marginTop: 2 }}>
             <span style={{ font: sinPrecios ? texto(500, 16) : texto(700, gondola ? 22 : 28, 1.25) }}>{sinPrecios ? 'Todavía no hay precios cargados' : estimado}</span>
             {!gondola && <span style={{ font: texto(600, 17) }}>{cuantos}</span>}
             {!sinPrecios && <span style={{ flexBasis: '100%', font: texto(400, 14, 1.3), color: C.sobreCabSuave }}>{estimadoNota ? 'Estimado, ' + estimadoNota.charAt(0).toLowerCase() + estimadoNota.slice(1) : 'Estimado de la compra'}</span>}
           </div>
-        )}
+        ))}
       </Encabezado>
 
       <Cuerpo>
-        {(grupos.length > 1 || comprados.length > 0 || onConviene) && (
+        {(grupos.length > 1 || comprados.length > 0) && (
           <Chips>
-            {onConviene && <Chip onClick={onConviene} aria-haspopup="dialog" style={{ color: C.acentoTexto }}><Icono n="pin" s={18} />Dónde conviene</Chip>}
             <Chip activo={!activo && !verComprados} aria-pressed={!activo && !verComprados} onClick={() => setFiltro(null)}>Todo</Chip>
             {grupos.map(g => <Chip key={g.id} activo={activo === g.id} aria-pressed={activo === g.id} onClick={() => setFiltro(g.id)}>{g.name}</Chip>)}
             {comprados.length > 0 && <Chip activo={verComprados} aria-pressed={verComprados} onClick={() => setFiltro('comprados')}>Comprados {comprados.length}</Chip>}
@@ -72,7 +83,7 @@ export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan
             ))}
           </Chips>
         )}
-        {verComprados && <YaComprados items={comprados} />}
+        {verComprados && <><YaComprados items={comprados} /><Nota style={{ fontSize: 14, textAlign: 'center' }}>Lo comprado en los últimos 30 días</Nota></>}
       </Cuerpo>
     </>
   );

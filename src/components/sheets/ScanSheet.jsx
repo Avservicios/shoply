@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { iniciarEscaneo, normalizarCodigo } from '../../lib/escaner.js';
-import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Nota, Tirador, deslizar, texto } from '../ui.jsx';
+import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Nota, Tirador, deslizar, texto } from '../ui.jsx';
 import MejoresPrecios from './MejoresPrecios.jsx';
 import { useArrastre } from '../../lib/arrastre.js';
 
@@ -19,7 +19,7 @@ function CornerBracket({ side }) {
 
 export default function ScanSheet({
   open, scanCodigo, scanBuscando, producto, noEncontrado, fuente,
-  nombreManual, onNombreManual, comunidad,
+  nombreManual, onNombreManual, comunidad, cats,
   onDecoded, onRetry, onClose, onAgregarEncontrado, onAgregarManual,
 }) {
   const videoRef = useRef(null);
@@ -152,6 +152,9 @@ export default function ScanSheet({
               <Nota style={{ fontSize: 14, marginTop: 4 }}>Código {scanCodigo}</Nota>
             </div>
           )}
+          <div role="group" aria-label="Categoría" style={{ marginTop: 8 }}>
+            <Chips>{cats.map(c => <Chip key={c.name} activo={c.elegida} aria-pressed={c.elegida} onClick={c.onPick} style={c.elegida ? {} : { background: C.fondo }}>{c.name}</Chip>)}</Chips>
+          </div>
           {comunidad && <MejoresPrecios {...comunidad} />}
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             <BotonGrande secundario onClick={() => { setIntento(n => n + 1); onRetry(); }} style={{ flex: 2, width: 'auto', padding: '0 8px', font: texto(600, 16, 1.2) }}>Otro</BotonGrande>

@@ -63,7 +63,7 @@ function Apariencia(ventana) {
 export default function AjustesScreen({
   abierta, onAbrir,
   catsResumen, catsEdit, newCat, onNewCat, onAddCat,
-  storesResumen, storesEdit, newStore, onNewStore, onAddStore,
+  storesResumen, storesEdit, storesError, newStore, onNewStore, onAddStore,
   budgetInput, onBudgetType, onBudgetBlur, onBudgetUp, onBudgetDown,
   miembrosResumen, onAbrirMiembros, miembros, miembrosError,
   invitando, inviteMsg, onInvitar, onSalir,
@@ -134,6 +134,7 @@ export default function AjustesScreen({
               <Quitar que={s.name} onClick={s.onDelete} />
             </div>
           ))}
+          {storesError && <div role="alert" style={{ font: texto(500, 15, 1.4), color: C.error, marginTop: 8 }}>{storesError}</div>}
           <Nuevo valor={newStore} onCambio={onNewStore} onCrear={onAddStore} placeholder="Nuevo comercio" />
         </Seccion>
 

@@ -66,6 +66,11 @@ export function BotonGrande({ secundario, style, ...p }) {
   );
 }
 
+// Botón principal que, mientras falta un dato, se apaga y dice cuál.
+export function BotonConDato({ falta, children, style, ...p }) {
+  return <BotonGrande {...p} disabled={!!falta} style={{ ...style, ...(falta ? { background: C.pista, color: C.gris, boxShadow: C.hundido } : {}) }}>{falta || children}</BotonGrande>;
+}
+
 export function BotonIcono({ n, s = 24, lado = 48, style, ...p }) {
   return (
     <Boton {...p} style={{ width: lado, height: lado, borderRadius: '50%', flex: 'none', ...style }}>
@@ -87,9 +92,9 @@ export function Campo({ style, etiqueta, ...p }) {
 export function Contador({ valor, onMenos, onMas }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', background: C.fondo, borderRadius: 26, padding: 2, boxShadow: C.hundido }}>
-      <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta="Restar uno" />
-      <div style={{ font: texto(600, 18), minWidth: 56, textAlign: 'center' }}>{valor}</div>
-      <BotonIcono n="mas" s={22} onClick={onMas} etiqueta="Sumar uno" style={{ background: C.acento, color: C.sobreAcento }} />
+      <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta="Menos cantidad" />
+      <div style={{ font: texto(600, 18), minWidth: 56, padding: '0 8px', textAlign: 'center' }}>{valor}</div>
+      <BotonIcono n="mas" s={22} onClick={onMas} etiqueta="Más cantidad" style={{ background: C.acento, color: C.sobreAcento }} />
     </div>
   );
 }
@@ -134,6 +139,22 @@ export function InsigniaCat({ nombre, color, iniciales, lado = 36 }) {
       width: lado, height: lado, borderRadius: '50%', background: color, color: '#2e3643', flex: 'none', boxShadow: C.relieve,
       display: 'flex', alignItems: 'center', justifyContent: 'center', font: texto(600, 14, 1),
     }}>{n ? <Icono n={n} s={Math.round(lado * 0.58)} /> : iniciales}</span>
+  );
+}
+
+export function GrillaCats({ cats }) {
+  return (
+    <div role="group" aria-label="Categoría" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 10 }}>
+      {cats.map(c => (
+        <Boton key={c.name} onClick={c.onPick} aria-pressed={c.elegida} style={{
+          justifyContent: 'flex-start', gap: 8, minHeight: alto(46, 6.6, 56), padding: '4px 8px', borderRadius: 18, font: texto(600, 15, 1.2), fontSize: 'clamp(13px, 4vw, 15px)',
+          background: c.elegida ? C.acentoSuave : C.fondo, border: `2px solid ${c.elegida ? C.acento : 'transparent'}`,
+        }}>
+          <InsigniaCat nombre={c.name} color={c.color} iniciales={c.initials} />
+          <span style={{ minWidth: 0, textAlign: 'left', overflowWrap: 'anywhere' }}>{c.name}</span>
+        </Boton>
+      ))}
+    </div>
   );
 }
 

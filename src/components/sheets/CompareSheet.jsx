@@ -1,6 +1,33 @@
-import { Barra, Boton, C, Contador, Hoja, Nota, texto } from '../ui.jsx';
+import { useEffect, useState } from 'react';
+import { ini } from '../../lib/format.js';
+import { Barra, Boton, BotonConDato, C, Campo, Contador, GrillaCats, Hoja, Nota, texto } from '../ui.jsx';
 
-export default function CompareSheet({ open, name, barcode, qtyLabel, onQtyUp, onQtyDown, rows, nota, onClose, onEliminar }) {
+function Editor({ name, cat, cats, onGuardar }) {
+  const [nombre, setNombre] = useState(name);
+  const [elegida, setElegida] = useState(cat);
+  const listo = nombre.trim();
+  const guardar = () => { if (listo) onGuardar(listo, elegida); };
+  return (
+    <form onSubmit={e => { e.preventDefault(); guardar(); }}>
+      <Campo value={nombre} onChange={e => setNombre(e.target.value)} etiqueta="Nombre" placeholder="Nombre" />
+      <GrillaCats cats={cats.map(c => ({ name: c.name, color: c.color, initials: ini(c.name), elegida: c.id === elegida, onPick: () => setElegida(c.id) }))} />
+      <BotonConDato falta={!listo && 'Poné el nombre'} onClick={guardar} style={{ marginTop: 12 }}>Guardar</BotonConDato>
+    </form>
+  );
+}
+
+
+export default function CompareSheet({ open, id, cat, cats, onEditar, name, barcode, qtyLabel, onQtyUp, onQtyDown, rows, nota, onClose, onEliminar }) {
+  const [editando, setEditando] = useState(false);
+  useEffect(() => setEditando(false), [id]);
+  if (editando && id) {
+    return (
+      <Hoja open={open} titulo="Editar producto" onClose={onClose}>
+        <Editor key={id} name={name} cat={cat} cats={cats} onGuardar={(n, c) => { onEditar(n, c); setEditando(false); }} />
+      </Hoja>
+    );
+  }
+  const boton = { minHeight: 52, marginTop: 14, borderRadius: 26, border: `1.5px solid ${C.borde}`, font: texto(600, 16) };
   return (
     <Hoja open={open} titulo={name} onClose={onClose}>
       {barcode && <Nota style={{ marginTop: -12 }}>{barcode}</Nota>}
@@ -21,9 +48,10 @@ export default function CompareSheet({ open, name, barcode, qtyLabel, onQtyUp, o
       </div>
       <Nota style={{ marginTop: rows.length ? 16 : 0 }}>{nota}</Nota>
       {onEliminar && (
-        <Boton onClick={onEliminar} style={{ width: '100%', minHeight: 52, marginTop: 14, borderRadius: 26, border: `1.5px solid ${C.borde}`, font: texto(600, 16), color: C.error }}>
-          Quitar de la lista
-        </Boton>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Boton onClick={() => setEditando(true)} style={{ ...boton, flex: 2 }}>Editar</Boton>
+          <Boton onClick={onEliminar} style={{ ...boton, flex: 3, color: C.error }}>Quitar de la lista</Boton>
+        </div>
       )}
     </Hoja>
   );

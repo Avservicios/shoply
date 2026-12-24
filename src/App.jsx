@@ -1,7 +1,8 @@
 import React from 'react';
 import * as db from './db.js';
 import { buscarEnInternet } from './lib/catalogos.js';
-import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta, distancia, haceCuanto } from './lib/format.js';
+import { sugerirCategoria } from './lib/categorias.js';
+import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta, distancia, haceCuanto, cantidad, otraCantidad } from './lib/format.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import NuevaPasswordScreen from './components/NuevaPasswordScreen.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -22,6 +23,7 @@ import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 const MONEDA = '$';
 const INVITE_KEY = 'compras-casa-invitacion-v1';
 const PRESUPUESTO_DEFAULT = 35000;
+const DIAS_COMPRADOS = 30;
 const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae', '#ff8a80'];
 
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
@@ -47,7 +49,7 @@ export default class App extends React.Component {
       budget: null, newCat: '', newStore: '',
       priceId: null, draft: '', compareId: null,
       addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
-      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null,
+      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null, scanCat: null,
       storeSheet: false, storeDraft: '',
       geo: 'idle', geoName: '', geoDetalle: '', geoId: null, geoLat: null, geoLng: null,
       budgetText: null,
@@ -55,7 +57,7 @@ export default class App extends React.Component {
       nuevaPass1: '', nuevaPass2: '',
       invitando: false, inviteMsg: '',
       miembros: null, miembrosError: '',
-      confirmar: null, ajuste: null,
+      confirmar: null, ajuste: null, storesError: '',
       comparte: null, comparteError: '', ubicarId: null,
       cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
       conviene: null, // { estado, filas, conGps }
@@ -217,6 +219,7 @@ export default class App extends React.Component {
   }
 
   ponerPrecio(it, precio) {
+    if (!(precio > 0)) return;
     const comercio = this.state.store;
     this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: { ...i.prices, [comercio]: precio }, priceStore: comercio }));
     this.guardar('setPrice', { id: it.id, precio, comercio });
@@ -308,13 +311,39 @@ export default class App extends React.Component {
   }
 
   step(it, d) {
-    const q = Math.max(1, it.qty + d);
+    const q = otraCantidad(it.qty, it.unit, d);
+    if (q === it.qty) return;
     this.patch(it.id, () => ({ qty: q }));
     this.guardar('setQty', { id: it.id, qty: q });
   }
 
+  // Los precios se guardan por nombre: al renombrar, los ya cargados pasan al nombre nuevo.
+  async editar(it, name, cat) {
+    this.patch(it.id, () => ({ name, cat }));
+    const envios = [this.guardar('editItem', { id: it.id, name, cat })];
+    if (name !== it.name && !this.state.items.some(i => i.id !== it.id && i.name === name)) {
+      for (const st of this.state.stores) {
+        const precio = priceIn(it, st.id);
+        if (precio) envios.push(this.guardar('guardarPrecio', { comercio: st.id, name, precio, unit: it.unit }));
+      }
+    }
+    await Promise.all(envios);
+    if (navigator.onLine) this.refrescar();
+  }
+
+  async quitarComercio(st) {
+    const antes = { stores: this.state.stores, store: this.state.store };
+    this.setState(x => {
+      const stores = x.stores.filter(y => y.id !== st.id);
+      return { stores, store: x.store === st.id ? (stores[0] || { id: null }).id : x.store, storesError: '' };
+    });
+    const r = await this.guardar('delStore', { id: st.id });
+    if (r && r.rechazado) this.setState({ ...antes, storesError: 'No se pudo quitar ' + st.name + ' porque ya tiene compras guardadas.' });
+    else if (!r || !r.encolado) this.refrescar();
+  }
+
   abrirEscaneo() {
-    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false });
+    this.setState({ scan: true, scanCat: null, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false });
   }
 
   abrirConfirmacion(mensaje, onOk, textos) {
@@ -322,7 +351,7 @@ export default class App extends React.Component {
   }
 
   async onScanDecoded(codigo) {
-    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '' },
+    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '', scanCat: null },
       () => this.buscarPrecios(codigo));
     const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
     // primero lo ya cargado en Shoply; si no está, los catálogos públicos
@@ -424,18 +453,18 @@ export default class App extends React.Component {
     const decorate = it => {
       const ref = priceIn(it, s.store);
       const hint = it.unitPrice != null
-        ? fmt(it.unitPrice, MONEDA) + ' en ' + storeName(s.stores, it.priceStore || s.store)
+        ? fmt(it.unitPrice, MONEDA) + ' en ' + ((it.priceStore && s.stores.find(x => x.id === it.priceStore)) ? storeName(s.stores, it.priceStore) : it.priceStoreName || storeName(s.stores, s.store))
         : (ref != null ? fmt(ref, MONEDA) + ' en ' + storeName(s.stores, s.store) : 'Sin precio cargado');
       return {
         id: it.id, name: it.name, qtyLabel: qtyLabel(it),
-        hint: it.locked ? ('Comprado en ' + storeName(s.stores, it.boughtStore) + ' · ' + it.qty + ' × ' + fmt(it.unitPrice, MONEDA)) : hint,
+        hint: it.locked ? ('Comprado en ' + (it.boughtName || '—') + ' · ' + cantidad(it.qty) + ' × ' + fmt(it.unitPrice, MONEDA)) : hint,
         hintCompra: qtyLabel(it) + (it.unitPrice != null ? ' a ' + fmt(it.unitPrice, MONEDA) : ', falta el precio'),
         locked: !!it.locked, editable: !it.locked,
         lockedTotal: it.locked ? fmt(it.unitPrice * it.qty, MONEDA) : '',
         done: !!it.done && !it.locked, pending: !it.done && !it.locked,
         hasPrice: it.unitPrice != null, noPrice: it.unitPrice == null,
         subtotalLabel: it.unitPrice != null ? fmt(it.unitPrice * it.qty, MONEDA) : '—',
-        qty: it.qty, unit: it.unit, unitPrice: it.unitPrice, precioRef: ref,
+        qty: cantidad(it.qty), cuanto: it.qty, unit: it.unit, unitPrice: it.unitPrice, precioRef: ref,
         cat: s.cats.find(c => c.id === it.cat) || null,
         onPonerPrecio: n => self.ponerPrecio(it, n),
         onToggle: () => self.toggle(it),
@@ -471,7 +500,9 @@ export default class App extends React.Component {
     });
     const estimadoNota = estimadoConPrecio < pendientes.length
       ? (estimadoConPrecio ? 'Con precio en ' + estimadoConPrecio + ' de ' + pendientes.length + ' insumos' : 'Todavía no hay precios cargados') : '';
-    const comprados = s.items.filter(i => i.locked).map(decorate);
+    const desde = hoyISO(new Date(Date.now() - DIAS_COMPRADOS * 86400000));
+    const comprados = s.items.filter(i => i.locked && (!i.boughtDate || i.boughtDate >= desde))
+      .sort((a, b) => (b.boughtDate || '').localeCompare(a.boughtDate || '')).map(decorate);
 
     const nombresActivos = new Set(s.items.filter(i => !i.locked).map(i => i.name.trim().toLowerCase()));
     const porNombre = new Map();
@@ -497,9 +528,11 @@ export default class App extends React.Component {
     const bloqueados = s.items.filter(i => i.locked).length;
     const pendientesItems = s.items.filter(i => !i.locked).length;
 
-    const catTotals = s.cats.map(c => ({
+    // lo que está en el carrito más lo ya comprado hoy
+    const deHoy = s.items.filter(i => i.done && i.unitPrice && (!i.locked || i.boughtDate === hoyISO()));
+    const catTotals = s.cats.concat([{ id: 'otros', name: 'Otros', color: '#cfd4db', otros: true }]).map(c => ({
       name: c.name, color: c.color,
-      raw: s.items.filter(i => i.cat === c.id && i.done && i.unitPrice).reduce((a, i) => a + i.unitPrice * i.qty, 0),
+      raw: deHoy.filter(i => (c.otros ? huerfano(i) : i.cat === c.id)).reduce((a, i) => a + i.unitPrice * i.qty, 0),
     })).filter(c => c.raw > 0);
     const sum = catTotals.reduce((a, c) => a + c.raw, 0) || 1;
 
@@ -597,6 +630,10 @@ export default class App extends React.Component {
       ].filter(Boolean),
     };
 
+    const nombreEsc = s.scanProducto ? s.scanProducto.nombre : s.scanNombreManual;
+    const catSugerida = sugerirCategoria(nombreEsc, s.scanCodigo, s.cats, s.items);
+    const catEscaneo = s.cats.some(c => c.id === s.scanCat) ? s.scanCat : catSugerida;
+
     const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene);
     const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
@@ -606,6 +643,7 @@ export default class App extends React.Component {
           <ListaScreen
             estimado={estimadoConPrecio ? fmt(estimadoLista, MONEDA) : '—'}
             estimadoNota={estimadoNota}
+            cobertura={estimadoConPrecio < pendientes.length ? estimadoConPrecio + ' de ' + pendientes.length + ' precios' : ''}
             porComprar={pendientes.length}
             faltan={pendientes.filter(i => !i.done).length}
             grupos={grupos}
@@ -628,7 +666,7 @@ export default class App extends React.Component {
             avisoVisible={!!s.aviso}
             avisoTexto={s.aviso || ''}
             onCerrarAviso={() => self.setState({ aviso: null })}
-            compraItems={s.items.filter(i => !i.locked).map(decorate)}
+            compraItems={s.items.filter(i => !i.locked).sort((a, b) => !!a.done - !!b.done).map(decorate)}
             onCerrarCompra={() => {
               const compradas = s.items.filter(i => i.done && !i.locked && i.unitPrice != null);
               if (!compradas.length) {
@@ -636,16 +674,18 @@ export default class App extends React.Component {
                 return;
               }
               const tot = compradas.reduce((a, i) => a + i.unitPrice * i.qty, 0);
-              const usados = s.sessions.map(x => x.store).concat([s.store]);
-              const proximo = s.stores.find(st => usados.indexOf(st.id) === -1);
-              const nombre = storeName(s.stores, s.store);
-              self.guardar('cerrar', { comercio: s.store }).then(() => self.refrescar());
-              self.setState(st => ({
-                items: st.items.map(i => (i.done && !i.locked && i.unitPrice != null) ? Object.assign({}, i, { locked: true, boughtStore: st.store }) : i),
-                sessions: st.sessions.concat([{ fecha: hoyISO(), store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
-                store: proximo ? proximo.id : st.store,
-                aviso: 'Compra en ' + nombre + ' cerrada por ' + fmt(tot, MONEDA) + '. ' + (proximo ? ('Seguís en ' + proximo.name + ' con lo que falta.') : 'Elegí otro comercio o agregá uno en Ajustes.'),
-              }));
+              self.abrirConfirmacion('¿Cerrar la compra en ' + storeName(s.stores, s.store) + ' por ' + fmt(tot, MONEDA) + '? Después no se puede cambiar.', () => {
+                const usados = s.sessions.map(x => x.store).concat([s.store]);
+                const proximo = s.stores.find(st => usados.indexOf(st.id) === -1);
+                const nombre = storeName(s.stores, s.store);
+                self.guardar('cerrar', { comercio: s.store }).then(() => self.refrescar());
+                self.setState(st => ({
+                  items: st.items.map(i => (i.done && !i.locked && i.unitPrice != null) ? Object.assign({}, i, { locked: true, boughtName: nombre, boughtDate: hoyISO() }) : i),
+                  sessions: st.sessions.concat([{ fecha: hoyISO(), store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
+                  store: proximo ? proximo.id : st.store,
+                  aviso: 'Compra en ' + nombre + ' cerrada por ' + fmt(tot, MONEDA) + '. ' + (proximo ? ('Seguís en ' + proximo.name + ' con lo que falta.') : 'Elegí otro comercio o agregá uno en Ajustes.'),
+                }));
+              }, { textoConfirmar: 'Cerrar', textoCancelar: 'Todavía no' });
             }}
           />
         )}
@@ -687,7 +727,10 @@ export default class App extends React.Component {
               return {
                 name: c.name, color: c.color, initials: ini(c.name),
                 countLabel: n === 1 ? '1 insumo' : n + ' insumos',
-                onDelete: () => { self.setState(st => ({ cats: st.cats.filter(x => x.id !== c.id) })); self.guardar('delCat', { id: c.id }).then(() => self.refrescar()); },
+                onDelete: () => self.abrirConfirmacion('¿Quitar la categoría "' + c.name + '"?' + (n ? ' Sus productos pasan a "Otros".' : ''), () => {
+                  self.setState(st => ({ cats: st.cats.filter(x => x.id !== c.id) }));
+                  self.guardar('delCat', { id: c.id }).then(() => self.refrescar());
+                }),
               };
             })}
             newCat={s.newCat}
@@ -701,11 +744,10 @@ export default class App extends React.Component {
             storesResumen={s.stores.length + (s.stores.length === 1 ? ' comercio' : ' comercios')}
             storesEdit={s.stores.map(st => ({
               name: st.name,
-              onDelete: () => {
-                self.setState(x => ({ stores: x.stores.filter(y => y.id !== st.id), store: x.store === st.id ? (x.stores.find(y => y.id !== st.id) || { id: null }).id : x.store }));
-                self.guardar('delStore', { id: st.id }).then(() => self.refrescar());
-              },
+              onDelete: () => self.abrirConfirmacion('¿Quitar ' + st.name + '? ' + (s.sessions.some(x => x.store === st.id)
+                ? 'Tus compras ahí se conservan.' : 'Se borran también los precios que cargaste ahí.'), () => self.quitarComercio(st)),
             }))}
+            storesError={s.storesError}
             newStore={s.newStore}
             onNewStore={e => self.setState({ newStore: e.target.value })}
             onAddStore={() => {
@@ -815,6 +857,7 @@ export default class App extends React.Component {
           open={!!priceItem}
           itemName={priceItem ? priceItem.name : ''}
           itemHint={priceItem ? ('Precio por ' + priceItem.unit + ' · ' + storeName(s.stores, s.store)) : ''}
+          sinPrecio={!draftNum}
           draftLabel={fmt(draftNum, MONEDA)}
           draftNota={priceItem ? ('Cantidad ' + qtyLabel(priceItem) + ' → subtotal ' + fmt(draftNum * priceItem.qty, MONEDA)) : ''}
           montosRapidos={[500, 1000, 2500, 5000].map(v => ({
@@ -823,11 +866,15 @@ export default class App extends React.Component {
           }))}
           keys={keys}
           onClose={onCloseSheets}
-          onOk={() => { if (priceItem) self.ponerPrecio(priceItem, draftNum); self.setState({ priceId: null, draft: '' }); }}
+          onOk={() => { if (!draftNum) return; if (priceItem) self.ponerPrecio(priceItem, draftNum); self.setState({ priceId: null, draft: '' }); }}
         />
 
         <CompareSheet
           open={!!cmp}
+          id={cmp ? cmp.id : null}
+          cat={cmp ? cmp.cat : null}
+          cats={s.cats}
+          onEditar={cmp && !cmp.locked ? (n, c) => self.editar(cmp, n, c) : null}
           name={cmp ? cmp.name : ''}
           barcode={cmp && /\d/.test(cmp.code || '') ? 'Código ' + cmp.code : ''}
           qtyLabel={cmp ? qtyLabel(cmp) : ''}
@@ -866,12 +913,12 @@ export default class App extends React.Component {
             elegida: s.addCat === c.id,
             onPick: () => self.setState({ addCat: c.id }),
           }))}
-          qtyLabel={s.addQty + ' ' + s.addUnit}
-          onQtyUp={() => self.setState(st => ({ addQty: st.addQty + 1 }))}
-          onQtyDown={() => self.setState(st => ({ addQty: Math.max(1, st.addQty - 1) }))}
+          qtyLabel={qtyLabel({ qty: s.addQty, unit: s.addUnit })}
+          onQtyUp={() => self.setState(st => ({ addQty: otraCantidad(st.addQty, st.addUnit, 1) }))}
+          onQtyDown={() => self.setState(st => ({ addQty: otraCantidad(st.addQty, st.addUnit, -1) }))}
           units={['u', 'kg', 'L'].map(u => ({
             name: u, nombreLargo: { u: 'Unidades', kg: 'Kilos', L: 'Litros' }[u], elegida: s.addUnit === u,
-            onPick: () => self.setState({ addUnit: u }),
+            onPick: () => self.setState(st => ({ addUnit: u, addQty: u === 'u' ? Math.max(1, Math.round(st.addQty)) : st.addQty })),
           }))}
           onClose={onCloseSheets}
           onAdd={() => {
@@ -887,6 +934,9 @@ export default class App extends React.Component {
         <ScanSheet
           open={s.scan}
           comunidad={comunidad}
+          cats={[...s.cats].sort((a, b) => (b.id === catSugerida) - (a.id === catSugerida)).map(c => ({
+            name: c.name, elegida: c.id === catEscaneo, onPick: () => self.setState({ scanCat: c.id }),
+          }))}
           scanCodigo={s.scanCodigo}
           scanBuscando={s.scanBuscando}
           producto={s.scanProducto}
@@ -899,14 +949,14 @@ export default class App extends React.Component {
           onClose={() => self.setState({ scan: false })}
           onAgregarEncontrado={() => {
             const p = s.scanProducto; if (!p) return;
-            const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
+            const cat = catEscaneo;
             self.guardarPrecioEscaneado(p.nombre);
             self.setState({ scan: false });
             self.guardar('addItem', { name: p.nombre, cat, qty: 1, unit: p.unidad || 'u', code: s.scanCodigo }).then(() => self.refrescar());
           }}
           onAgregarManual={() => {
             const nombre = (s.scanNombreManual || '').trim(); if (!nombre) return;
-            const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
+            const cat = catEscaneo;
             const codigo = s.scanCodigo;
             self.guardarPrecioEscaneado(nombre);
             self.setState({ scan: false });

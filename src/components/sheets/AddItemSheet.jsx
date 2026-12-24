@@ -1,4 +1,4 @@
-import { alto, Boton, BotonGrande, C, Campo, Contador, Hoja, InsigniaCat, texto } from '../ui.jsx';
+import { Boton, BotonConDato, C, Campo, Contador, GrillaCats, Hoja, texto } from '../ui.jsx';
 
 export default function AddItemSheet({
   open, name, onName, cats, qtyLabel, onQtyUp, onQtyDown, units, onClose, onAdd,
@@ -7,17 +7,7 @@ export default function AddItemSheet({
     <Hoja open={open} titulo="Agregar insumo" onClose={onClose}>
       <form onSubmit={e => { e.preventDefault(); onAdd(); }}>
         <Campo value={name} onChange={onName} placeholder="Nombre del insumo" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 10 }}>
-          {cats.map(c => (
-            <Boton key={c.name} onClick={c.onPick} aria-pressed={c.elegida} style={{
-              justifyContent: 'flex-start', gap: 8, minHeight: alto(46, 6.6, 56), padding: '4px 8px', borderRadius: 18, font: texto(600, 15, 1.2), fontSize: 'clamp(13px, 4vw, 15px)',
-              background: c.elegida ? C.acentoSuave : C.fondo, border: `2px solid ${c.elegida ? C.acento : 'transparent'}`,
-            }}>
-              <InsigniaCat nombre={c.name} color={c.color} iniciales={c.initials} />
-              <span style={{ minWidth: 0, textAlign: 'left', overflowWrap: 'anywhere' }}>{c.name}</span>
-            </Boton>
-          ))}
-        </div>
+        <GrillaCats cats={cats} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '10px 0 8px' }}>
           <span style={{ font: texto(600, 17) }}>Cantidad</span>
           <Contador valor={qtyLabel} onMenos={onQtyDown} onMas={onQtyUp} />
@@ -29,7 +19,7 @@ export default function AddItemSheet({
             }}>{u.name}</Boton>
           ))}
         </div>
-        <BotonGrande onClick={onAdd} style={{ marginTop: 12 }}>Agregar a la lista</BotonGrande>
+        <BotonConDato falta={!name.trim() && 'Poné el nombre'} onClick={onAdd} style={{ marginTop: 12 }}>Agregar a la lista</BotonConDato>
       </form>
     </Hoja>
   );
