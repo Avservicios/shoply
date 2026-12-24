@@ -201,9 +201,6 @@ export function Deslizable({ it, fila, radio, children }) {
 export function ListaProductos({ clave = '', children }) {
   return <Tarjeta marco={useReacomodo(clave)} style={{ position: 'relative', overflow: 'hidden' }}>{children}</Tarjeta>;
 }
-export function GrillaProductos({ clave = '', children }) {
-  return <div ref={useReacomodo(clave)} style={{ position: 'relative', flex: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(136px, 1fr))', gap: 8 }}>{children}</div>;
-}
 
 // Fila de producto: tilde a la izquierda, detalle al tocar el nombre, dato a la derecha.
 export function FilaProducto({ it, detalle, derecha, primera }) {
@@ -221,28 +218,6 @@ export function FilaProducto({ it, detalle, derecha, primera }) {
         <span style={{ display: 'block', font: texto(400, 14, 1.3), color: C.gris }}>{detalle}</span>
       </button>
       {derecha}
-    </div>
-    </Deslizable>
-  );
-}
-
-// Mosaico del tema Góndola: tocarlo tilda; la cantidad abre el detalle.
-export function Mosaico({ it, color }) {
-  return (
-    <Deslizable it={it} radio={26}>
-    <div style={{ position: 'relative', height: '100%', transition: 'background 200ms ease, color 200ms ease', borderRadius: 26, background: it.done ? C.acento : `color-mix(in srgb, ${color} ${C.mezcla}, ${C.tarjeta})`, color: it.done ? C.sobreAcento : C.texto, boxShadow: C.sombra }}>
-      <button type="button" onClick={it.onToggle} aria-pressed={it.done} aria-label={(it.done ? 'Destildar ' : 'Tildar ') + it.name}
-        style={{ width: '100%', height: '100%', minHeight: alto(82, 15, 144), padding: '43px 14px 8px', borderRadius: 26, textAlign: 'left', cursor: 'pointer', color: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-        <span style={{ position: 'absolute', left: 12, top: 11, width: 30, height: 30, borderRadius: '50%', border: '2px solid currentColor', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Marca si={it.done} />
-        </span>
-        <span style={{ ...DOS_RENGLONES, font: texto(700, it.name.length > 22 ? 16 : 20, 1.15), overflowWrap: 'anywhere' }}>{it.name}</span>
-        <span style={{ font: texto(500, 14, 1.25), marginTop: 2 }}>{it.hint}</span>
-      </button>
-      <Boton onClick={it.onCompare} etiqueta={'Cantidad y precios de ' + it.name}
-        style={{ position: 'absolute', right: 4, top: 2, minHeight: 46, minWidth: 56, padding: '0 10px', font: texto(700, 17), textDecoration: 'underline', textUnderlineOffset: 4, textDecorationThickness: 1 }}>
-        {it.qtyLabel}
-      </Boton>
     </div>
     </Deslizable>
   );

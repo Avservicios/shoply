@@ -336,8 +336,9 @@ export default class App extends React.Component {
     if (!(precio > 0)) return;
     const comercio = this.state.store;
     vibrar(12);
-    this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: { ...i.prices, [comercio]: precio }, priceStore: comercio }));
+    this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: comercio ? { ...i.prices, [comercio]: precio } : i.prices, priceStore: comercio }));
     this.guardar('setPrice', { id: it.id, precio, comercio });
+    if (!comercio) return; // el precio queda en el producto y pasa al historial al cerrar la compra
     this.guardar('guardarPrecio', { comercio, name: it.name, precio, unit: it.unit });
     if (it.unit === 'u') this.compartir(comercio, it.code, precio);
   }
@@ -593,8 +594,9 @@ export default class App extends React.Component {
 
     const decorate = it => {
       const ref = priceIn(it, s.store);
+      const dondeEsta = nombre => (nombre && nombre !== '—' ? ' en ' + nombre : it.unit === 'u' ? ' la u' : ' el ' + it.unit);
       const hint = it.unitPrice != null
-        ? fmt(it.unitPrice, MONEDA) + ' en ' + ((it.priceStore && s.stores.find(x => x.id === it.priceStore)) ? storeName(s.stores, it.priceStore) : it.priceStoreName || storeName(s.stores, s.store))
+        ? fmt(it.unitPrice, MONEDA) + dondeEsta((it.priceStore && s.stores.find(x => x.id === it.priceStore)) ? storeName(s.stores, it.priceStore) : it.priceStoreName || storeName(s.stores, s.store))
         : (ref != null ? fmt(ref, MONEDA) + ' en ' + storeName(s.stores, s.store) : 'Sin precio cargado');
       return {
         id: it.id, name: it.name, qtyLabel: qtyLabel(it),
@@ -801,6 +803,7 @@ export default class App extends React.Component {
           <ComprandoScreen
             presupuestoMonto={fmt(budget, MONEDA)}
             comercioActual={storeName(s.stores, s.store)}
+            sinComercio={!s.stores.some(x => x.id === s.store)}
             onOpenStoreSheet={() => self.setState({ storeSheet: true, storeDraft: '' })}
             excedido={excedido}
             pct={pct}
@@ -813,9 +816,10 @@ export default class App extends React.Component {
             onCerrarCompra={() => {
               const compradas = s.items.filter(i => i.done && !i.locked && i.unitPrice != null);
               if (!compradas.length) {
-                self.setState({ aviso: 'Tildá al menos un producto con precio antes de cerrar la compra en ' + storeName(s.stores, s.store) + '.' });
+                self.setState({ aviso: 'Tildá al menos un producto con precio antes de cerrar la compra.' });
                 return;
               }
+              if (!s.stores.some(x => x.id === s.store)) { self.setState({ storeSheet: true, storeDraft: '' }); return; } // toda compra es de un comercio
               const tot = compradas.reduce((a, i) => a + i.unitPrice * i.qty, 0);
               self.abrirConfirmacion('¿Cerrar la compra en ' + storeName(s.stores, s.store) + ' por ' + fmt(tot, MONEDA) + '? Después no se puede cambiar.', () => self.cerrarCompra(), { textoConfirmar: 'Cerrar', textoCancelar: 'Todavía no' });
             }}

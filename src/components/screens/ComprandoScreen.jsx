@@ -7,15 +7,15 @@ export default function ComprandoScreen(props) {
 }
 
 function ComprandoShoply({
-  comercioActual, onOpenStoreSheet, excedido, restanteLabel, pct, totalLabel, presupuestoMonto,
+  comercioActual, sinComercio, onOpenStoreSheet, excedido, restanteLabel, pct, totalLabel, presupuestoMonto,
   avisoVisible, avisoTexto, onCerrarAviso, compraItems, onCerrarCompra,
 }) {
   return (
     <>
       <Encabezado style={{ paddingBottom: 34, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-        <Boton onClick={onOpenStoreSheet} etiqueta={'Comprando en ' + comercioActual} style={{ minHeight: 46, minWidth: 0, padding: '0 12px', borderRadius: 23, background: C.cabBoton, color: C.sobreCabBoton, gap: 6, font: texto(600, 16) }}>
+        <Boton onClick={onOpenStoreSheet} etiqueta={sinComercio ? 'Elegir comercio' : 'Comprando en ' + comercioActual} style={{ minHeight: 46, minWidth: 0, padding: '0 12px', borderRadius: 23, background: C.cabBoton, color: C.sobreCabBoton, gap: 6, font: texto(600, 16) }}>
           <Icono n="pin" s={20} />
-          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{comercioActual}</span>
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sinComercio ? 'Elegir comercio' : comercioActual}</span>
           <Icono n="abajo" s={18} />
         </Boton>
         <div style={{ textAlign: 'right', flex: 'none' }}>

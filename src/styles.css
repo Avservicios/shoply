@@ -30,7 +30,6 @@
   --franja: #2e3643;
   --escena: #2e3643;
   --escenaBoton: #465061;
-  --mezcla: 45%;
   --radioCab: 0 0 32px 32px;
   --fuente: Poppins, system-ui, sans-serif;
 }
@@ -65,7 +64,6 @@
   --franja: #2b3340;
   --escena: #1d222b;
   --escenaBoton: #465061;
-  --mezcla: 28%;
 }
 [data-tema='gondola'] {
   --sombra: inset 0 1px 0 rgba(255,255,255,.7), 0 0 0 .5px rgba(40,32,24,.06), 0 1px 2px rgba(40,32,24,.07), 0 5px 14px rgba(40,32,24,.07);
@@ -98,7 +96,6 @@
   --franja: #17211b;
   --escena: #17211b;
   --escenaBoton: #36443b;
-  --mezcla: 45%;
   --radioCab: 0px;
   --fuente: 'Bricolage Grotesque', Poppins, system-ui, sans-serif;
 }
@@ -133,7 +130,6 @@
   --franja: #1b241e;
   --escena: #0e1410;
   --escenaBoton: #36443b;
-  --mezcla: 26%;
 }
 
 * {
@@ -209,8 +205,6 @@ input::placeholder { color: var(--gris); opacity: 1; }
 .sello { animation: asoma 320ms 180ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
 .sello path { stroke-dasharray: 22; animation: dibuja 360ms 380ms ease-out backwards; }
 
-@keyframes entra { from { opacity: 0; transform: translateX(24px); } }
-.entra { animation: entra 280ms cubic-bezier(0.32, 0.72, 0, 1); }
 
 @keyframes crece { from { transform: scaleX(0); } }
 .crece { transform-origin: 0 0; animation: crece 520ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }

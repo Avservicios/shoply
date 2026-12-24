@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApariencia } from '../../lib/tema.js';
-import { Boton, BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, GrillaProductos, Icono, InsigniaCat, ListaProductos, Monto, Mosaico, Nota, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
+import { Boton, BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, ListaProductos, Monto, Nota, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
 
 export default function ListaScreen({ estimado, estimadoNota, cobertura, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd, onConviene }) {
   const gondola = useApariencia().tema === 'gondola';
@@ -56,22 +56,18 @@ export default function ListaScreen({ estimado, estimadoNota, cobertura, porComp
           </Tarjeta>
         )}
 
-        {!verComprados && visibles.length > 0 && (gondola ? (
-          <GrillaProductos clave={activo}>
-            {visibles.map(({ it, g }) => <Mosaico key={it.id} it={it} color={g.color} />)}
-          </GrillaProductos>
-        ) : (
+        {!verComprados && visibles.length > 0 && (
           <ListaProductos clave={activo}>
             {visibles.map(({ it, g }, i) => (
               <FilaProducto key={it.id} it={it} primera={i === 0} detalle={it.hint} derecha={(
                 <>
-                  <span style={{ font: texto(600, 17), flex: 'none', marginRight: 6 }}>{it.qtyLabel}</span>
+                  <span style={{ font: texto(600, 17), flex: 'none', margin: '0 6px' }}>{it.qtyLabel}</span>
                   <InsigniaCat nombre={g.name} color={g.color} iniciales={g.initials} lado={30} />
                 </>
               )} />
             ))}
           </ListaProductos>
-        ))}
+        )}
 
         {(verComprados || !grupos.length) && comprarDeNuevo.length > 0 && (
           <Chips>
