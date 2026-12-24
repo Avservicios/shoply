@@ -1,0 +1,705 @@
+import React from 'react';
+import * as db from './db.js';
+import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta } from './lib/format.js';
+import AuthScreen from './components/AuthScreen.jsx';
+import NuevaPasswordScreen from './components/NuevaPasswordScreen.jsx';
+import TabBar from './components/TabBar.jsx';
+import OfflineBanner from './components/OfflineBanner.jsx';
+import ListaScreen from './components/screens/ListaScreen.jsx';
+import ComprandoScreen from './components/screens/ComprandoScreen.jsx';
+import GastoScreen from './components/screens/GastoScreen.jsx';
+import AjustesScreen from './components/screens/AjustesScreen.jsx';
+import StoreSheet from './components/sheets/StoreSheet.jsx';
+import PriceSheet from './components/sheets/PriceSheet.jsx';
+import CompareSheet from './components/sheets/CompareSheet.jsx';
+import AddItemSheet from './components/sheets/AddItemSheet.jsx';
+import ScanSheet from './components/sheets/ScanSheet.jsx';
+import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
+
+const MONEDA = '$';
+const INVITE_KEY = 'compras-casa-invitacion-v1';
+const PRESUPUESTO_DEFAULT = 35000;
+const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae', '#ff8a80'];
+
+const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
+
+export default class App extends React.Component {
+  constructor(p) {
+    super(p);
+    this.db = db;
+    const inviteParam = new URLSearchParams(window.location.search).get('invite');
+    // se guarda porque al confirmar el mail la app se reabre sin el ?invite= en la dirección
+    try {
+      if (inviteParam) localStorage.setItem(INVITE_KEY, inviteParam);
+      this.inviteCode = localStorage.getItem(INVITE_KEY);
+    } catch (e) { this.inviteCode = inviteParam || null; }
+    if (inviteParam) window.history.replaceState(null, '', window.location.pathname);
+    this.state = {
+      fase: 'cargando', email: '', pass: '', casa: '', authError: '', modoAlta: false,
+      hogarId: null, sinRed: false, pendientes: 0,
+      tab: 'lista', cats: [], stores: [], items: [], store: null, nextId: 9, sessions: [], aviso: null,
+      budget: null, newCat: '', newStore: '',
+      priceId: null, draft: '', compareId: null,
+      addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
+      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '',
+      catsOpen: false, storesOpen: false, storeSheet: false, storeDraft: '',
+      geo: 'idle', geoName: '', geoDetalle: '', geoId: null, geoLat: null, geoLng: null,
+      budgetText: null,
+      recuperarAbierto: false, recuperarEnviado: false, recuperarEmail: '',
+      nuevaPass1: '', nuevaPass2: '',
+      invitando: false, inviteMsg: '',
+      confirmar: null,
+    };
+  }
+
+  // React.StrictMode monta → desmonta → vuelve a montar este componente una vez en
+  // desarrollo, para detectar justamente este tipo de efecto secundario mal protegido
+  // (abrir un canal de Realtime sin poder cancelarlo a mitad de camino). _mounted corta
+  // la cadena de awaits del primer montaje (el que StrictMode descarta) antes de que
+  // llegue a crear nada, para no terminar con dos canales para el mismo hogar.
+  async componentDidMount() {
+    this._mounted = true;
+    this.desuscribirAuth = await this.db.alCambiarAuth(event => {
+      if (event === 'PASSWORD_RECOVERY') this.setState({ fase: 'nuevaPassword', authError: '' });
+    });
+    if (!this._mounted) return;
+    const cache = this.db.cache();
+    if (cache) this.setState(Object.assign({}, cache, { store: cache.stores[0] ? cache.stores[0].id : null }));
+    const ses = await this.db.sesion();
+    if (!this._mounted) return;
+    if (this.state.fase === 'nuevaPassword') return; // el link de recuperación ya tomó el control
+    if (!ses) { this.setState({ fase: 'login' }); return; }
+    try {
+      await this.arrancar();
+    } catch (e) {
+      if (!this._mounted) return;
+      console.error('[arrancar]', e);
+      this.setState({ fase: 'login', authError: e.message || 'No pudimos cargar la casa' });
+      return;
+    }
+    if (!this._mounted) return;
+    window.addEventListener('online', this.onRed = () => this.setState({ sinRed: false }, () => this.sincronizar()));
+    window.addEventListener('offline', () => this.setState({ sinRed: true }));
+  }
+
+  componentWillUnmount() {
+    this._mounted = false;
+    if (this.desuscribir) this.desuscribir();
+    if (this.desuscribirAuth) this.desuscribirAuth();
+    if (this.onRed) window.removeEventListener('online', this.onRed);
+  }
+
+  olvidarInvitacion() {
+    this.inviteCode = null;
+    try { localStorage.removeItem(INVITE_KEY); } catch (e) {}
+  }
+
+  async arrancar() {
+    this.setState({ fase: 'cargando' });
+    let hogarId;
+    if (this.inviteCode) {
+      try {
+        hogarId = await this.db.aceptarInvitacion(this.inviteCode);
+      } catch (e) {
+        if (e.code === 'P0001') this.olvidarInvitacion(); // vencida o usada: no reintentar siempre
+        throw e;
+      }
+      this.olvidarInvitacion();
+    } else {
+      hogarId = await this.db.asegurarHogar(this.state.casa || 'Mi casa');
+    }
+    await this.refrescar(hogarId);
+    if (!this._mounted) return;
+    this.desuscribir = await this.db.escuchar(hogarId, () => this.refrescar(hogarId));
+    if (!this._mounted) { this.desuscribir(); return; }
+    await this.sincronizar();
+    if (!this._mounted) return;
+    this.setState({ fase: 'ok', sinRed: !navigator.onLine });
+  }
+
+  async refrescar(hogarId) {
+    const e = await this.db.cargar(hogarId || this.state.hogarId);
+    this.setState(st => ({
+      hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items, sessions: e.sessions,
+      budget: st.budget == null ? e.presupuesto : st.budget,
+      store: st.store && e.stores.some(x => x.id === st.store) ? st.store : (e.stores[0] ? e.stores[0].id : null),
+      addCat: st.addCat && e.cats.some(c => c.id === st.addCat) ? st.addCat : (e.cats[0] ? e.cats[0].id : null),
+      fase: 'ok',
+    }));
+  }
+
+  async guardar(nombre, params) {
+    const r = await this.db.op(nombre, Object.assign({ hogarId: this.state.hogarId }, params));
+    this.setState({ pendientes: this.db.pendientes(), sinRed: !navigator.onLine });
+    return r;
+  }
+
+  async sincronizar() {
+    const n = await this.db.sincronizar();
+    this.setState({ pendientes: this.db.pendientes() });
+    if (n > 0 && this.state.hogarId) await this.refrescar(this.state.hogarId);
+  }
+
+  budget() { return this.state.budget == null ? PRESUPUESTO_DEFAULT : this.state.budget; }
+  total() { return this.state.items.reduce((a, i) => a + (i.done && !i.locked && i.unitPrice ? i.unitPrice * i.qty : 0), 0); }
+  cerradoTotal() { return this.state.sessions.reduce((a, x) => a + x.total, 0); }
+  patch(id, f) { this.setState(s => ({ items: s.items.map(i => i.id === id ? Object.assign({}, i, f(i)) : i) })); }
+
+  toggle(it) {
+    if (it.locked) return;
+    if (!it.done && it.unitPrice == null) {
+      const ref = priceIn(it, this.state.store);
+      this.setState({ priceId: it.id, draft: ref ? String(ref) : '' });
+      return;
+    }
+    this.patch(it.id, i => ({ done: !i.done }));
+    this.guardar('setDone', { id: it.id, done: !it.done });
+  }
+
+  step(it, d) {
+    const q = Math.max(1, it.qty + d);
+    this.patch(it.id, () => ({ qty: q }));
+    this.guardar('setQty', { id: it.id, qty: q });
+  }
+
+  abrirEscaneo() {
+    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '' });
+  }
+
+  abrirConfirmacion(mensaje, onOk) {
+    this.setState({ confirmar: { mensaje, onOk } });
+  }
+
+  async onScanDecoded(codigo) {
+    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false });
+    try {
+      const p = await this.db.buscarProducto(codigo);
+      if (!this._mounted) return;
+      if (p) this.setState({ scanBuscando: false, scanProducto: p });
+      else this.setState({ scanBuscando: false, scanNoEncontrado: true });
+    } catch (e) {
+      if (!this._mounted) return;
+      this.setState({ scanBuscando: false, scanNoEncontrado: true });
+    }
+  }
+
+  render() {
+    const s = this.state;
+
+    if (s.fase === 'nuevaPassword') {
+      return (
+        <div className="app-shell">
+          <NuevaPasswordScreen
+            pass1={s.nuevaPass1}
+            pass2={s.nuevaPass2}
+            error={s.authError}
+            onPass1={e => this.setState({ nuevaPass1: e.target.value })}
+            onPass2={e => this.setState({ nuevaPass2: e.target.value })}
+            onGuardar={async () => {
+              this.setState({ authError: '' });
+              if (s.nuevaPass1.length < 6) { this.setState({ authError: 'La contraseña tiene que tener al menos 6 caracteres.' }); return; }
+              if (s.nuevaPass1 !== s.nuevaPass2) { this.setState({ authError: 'Las dos contraseñas no coinciden.' }); return; }
+              try {
+                await this.db.actualizarPassword(s.nuevaPass1);
+                this.setState({ nuevaPass1: '', nuevaPass2: '' });
+                await this.arrancar();
+              } catch (e) {
+                console.error('[nuevaPassword]', e);
+                this.setState({ authError: e.message || 'No pudimos guardar la contraseña' });
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (s.fase !== 'ok') {
+      return (
+        <div className="app-shell">
+          <AuthScreen
+            loading={s.fase === 'cargando'}
+            modoAlta={s.modoAlta}
+            email={s.email} pass={s.pass} casa={s.casa} authError={s.authError}
+            authTitulo={s.modoAlta ? 'Crear la casa' : 'Entrar a tu casa'}
+            authAccion={s.modoAlta ? 'Crear cuenta' : 'Entrar'}
+            authAlterna={s.modoAlta ? 'Ya tengo cuenta' : 'Crear una cuenta nueva'}
+            onEmail={e => this.setState({ email: e.target.value })}
+            onPass={e => this.setState({ pass: e.target.value })}
+            onCasa={e => this.setState({ casa: e.target.value })}
+            onAlterna={() => this.setState({ modoAlta: !s.modoAlta, authError: '' })}
+            onAuth={async () => {
+              this.setState({ authError: '' });
+              try {
+                if (s.modoAlta) {
+                  const sesionNueva = await this.db.registrar(s.email.trim(), s.pass, s.casa.trim());
+                  if (!sesionNueva) {
+                    this.setState({ authError: 'Te enviamos un mail para confirmar la cuenta. Abrilo y después entrá con "Ya tengo cuenta".', modoAlta: false });
+                    return;
+                  }
+                } else {
+                  await this.db.entrar(s.email.trim(), s.pass);
+                }
+                await this.arrancar();
+              } catch (e) {
+                console.error('[onAuth]', e);
+                this.setState({ fase: 'login', authError: e.message || 'No pudimos entrar' });
+              }
+            }}
+            recuperarAbierto={s.recuperarAbierto}
+            recuperarEnviado={s.recuperarEnviado}
+            recuperarEmail={s.recuperarEmail}
+            onRecuperarEmail={e => this.setState({ recuperarEmail: e.target.value })}
+            onAbrirRecuperar={() => this.setState({ recuperarAbierto: true, recuperarEnviado: false, recuperarEmail: s.email, authError: '' })}
+            onEnviarRecuperacion={async () => {
+              this.setState({ authError: '' });
+              const correo = (s.recuperarEmail || '').trim();
+              if (!correo) { this.setState({ authError: 'Escribí tu email primero.' }); return; }
+              try {
+                await this.db.enviarRecuperacion(correo);
+                this.setState({ recuperarEnviado: true });
+              } catch (e) {
+                console.error('[recuperar]', e);
+                this.setState({ authError: e.message || 'No pudimos enviar el mail' });
+              }
+            }}
+            onVolverLogin={() => this.setState({ recuperarAbierto: false, recuperarEnviado: false, authError: '' })}
+          />
+        </div>
+      );
+    }
+
+    const self = this;
+
+    const decorate = it => {
+      const ref = priceIn(it, s.store);
+      const hint = it.unitPrice != null
+        ? it.qty + ' × ' + fmt(it.unitPrice, MONEDA) + ' · ' + storeName(s.stores, it.priceStore || s.store)
+        : (ref != null ? 'Ref. ' + fmt(ref, MONEDA) + ' en ' + storeName(s.stores, s.store) : 'Sin precio cargado');
+      return {
+        id: it.id, name: it.name, qtyLabel: qtyLabel(it),
+        hint: it.locked ? ('Comprado en ' + storeName(s.stores, it.boughtStore) + ' · ' + it.qty + ' × ' + fmt(it.unitPrice, MONEDA)) : hint,
+        locked: !!it.locked, editable: !it.locked,
+        lockedTotal: it.locked ? fmt(it.unitPrice * it.qty, MONEDA) : '',
+        done: !!it.done && !it.locked, pending: !it.done && !it.locked,
+        hasPrice: it.unitPrice != null, noPrice: it.unitPrice == null,
+        subtotalLabel: it.unitPrice != null ? fmt(it.unitPrice * it.qty, MONEDA) : '—',
+        onToggle: () => self.toggle(it),
+        onInc: () => self.step(it, 1),
+        onDec: () => self.step(it, -1),
+        onCompare: () => self.setState({ compareId: it.id }),
+        onPrice: () => self.setState({ priceId: it.id, draft: it.unitPrice ? String(it.unitPrice) : (priceIn(it, s.store) ? String(priceIn(it, s.store)) : '') }),
+      };
+    };
+
+    const grupos = s.cats.map(c => {
+      const list = s.items.filter(i => i.cat === c.id);
+      return {
+        id: c.id, name: c.name, color: c.color, initials: ini(c.name),
+        countLabel: list.filter(i => i.done).length + '/' + list.length, items: list.map(decorate),
+      };
+    }).filter(g => g.items.length > 0);
+
+    let estimadoLista = 0, estimadoConPrecio = 0;
+    const pendientes = s.items.filter(i => !i.locked);
+    pendientes.forEach(it => {
+      let precioRef = it.unitPrice;
+      if (precioRef == null) {
+        const vals = Object.values(it.prices || {});
+        if (vals.length) precioRef = vals.reduce((a, v) => a + v, 0) / vals.length;
+      }
+      if (precioRef != null) {
+        estimadoLista += precioRef * it.qty;
+        estimadoConPrecio++;
+      }
+    });
+    const estimadoLabel = estimadoConPrecio === 0 ? '' : (
+      'Estimado ' + fmt(estimadoLista, MONEDA) +
+      (estimadoConPrecio < pendientes.length ? ' (' + estimadoConPrecio + ' de ' + pendientes.length + ' con precio de referencia)' : '')
+    );
+
+    const nombresActivos = new Set(s.items.filter(i => !i.locked).map(i => i.name.trim().toLowerCase()));
+    const porNombre = new Map();
+    for (const it of s.items) {
+      const key = it.name.trim().toLowerCase();
+      if (!key || nombresActivos.has(key)) continue;
+      const prev = porNombre.get(key);
+      porNombre.set(key, { name: it.name, cat: it.cat, unit: it.unit, qty: it.qty, count: (prev ? prev.count : 0) + 1 });
+    }
+    const comprarDeNuevo = [...porNombre.values()]
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8)
+      .map(f => ({
+        label: '+ ' + f.name,
+        onAdd: () => self.guardar('addItem', { name: f.name, cat: f.cat, qty: f.qty, unit: f.unit }).then(() => self.refrescar()),
+      }));
+
+    const total = this.total(), budget = this.budget();
+    const restante = Math.max(0, budget - total);
+    const pct = Math.min(100, Math.round(total / budget * 100));
+    const hechos = s.items.filter(i => i.done && !i.locked).length;
+    const bloqueados = s.items.filter(i => i.locked).length;
+    const pendientesItems = s.items.filter(i => !i.locked).length;
+
+    const catTotals = s.cats.map(c => ({
+      name: c.name, color: c.color,
+      raw: s.items.filter(i => i.cat === c.id && i.done && i.unitPrice).reduce((a, i) => a + i.unitPrice * i.qty, 0),
+    })).filter(c => c.raw > 0);
+    const sum = catTotals.reduce((a, c) => a + c.raw, 0) || 1;
+
+    const hoyStr = hoyISO();
+    const sesionesHoy = s.sessions.filter(x => x.fecha === hoyStr);
+    const sesionesAnteriores = s.sessions.filter(x => x.fecha !== hoyStr);
+    const cerradoHoyTotal = sesionesHoy.reduce((a, x) => a + x.total, 0);
+    const cerradoMesTotal = s.sessions.filter(x => (x.fecha || '').slice(0, 7) === hoyStr.slice(0, 7)).reduce((a, x) => a + x.total, 0);
+
+    const tabs = TAB_DEFS.map(([id, name]) => ({
+      id, name,
+      bg: s.tab === id ? '#f97a5a' : '#ffffff', color: s.tab === id ? '#ffffff' : '#a2a9b4',
+      onPick: () => self.setState({ tab: id, addOpen: false, priceId: null, compareId: null }),
+    }));
+
+    const priceItem = s.items.find(i => i.id === s.priceId) || null;
+    const draftNum = parseInt(s.draft || '0', 10) || 0;
+    const cmp = s.items.find(i => i.id === s.compareId) || null;
+    let compareRows = [], compareNota = '';
+    if (cmp) {
+      const vals = s.stores.map(st => ({ st, v: priceIn(cmp, st.id) })).filter(x => x.v != null);
+      const min = vals.reduce((a, x) => Math.min(a, x.v), Infinity);
+      const maxV = vals.reduce((a, x) => Math.max(a, x.v), 1);
+      compareRows = vals.map(x => ({
+        store: x.st.name, price: fmt(x.v, MONEDA), pct: Math.round(x.v / maxV * 100) + '%',
+        fill: x.v === min ? '#f97a5a' : '#e4dcd4',
+      }));
+      const best = vals.find(x => x.v === min);
+      if (best) compareNota = 'Más barato en ' + best.st.name + '. Con ' + cmp.qty + ' ' + cmp.unit + ' ahorrás ' + fmt((maxV - min) * cmp.qty, MONEDA) + ' contra el más caro.';
+    }
+
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '00', '←'].map(k => ({
+      label: k,
+      bg: k === '←' ? 'rgba(249,122,90,0.14)' : '#f6f1ec',
+      color: k === '←' ? '#f97a5a' : '#3d4653',
+      onTap: () => self.setState(st => ({ draft: k === '←' ? st.draft.slice(0, -1) : (st.draft + k).slice(0, 8) })),
+    }));
+
+    const bars = [0.5, 0.72, 0.4, 0.86, 0.61, 0.95, Math.max(0.2, pct / 100)];
+
+    const mostrarBanner = s.sinRed || s.pendientes > 0;
+    const redTexto = s.sinRed
+      ? (s.pendientes ? 'Sin señal · ' + s.pendientes + ' cambios guardados para sincronizar' : 'Sin señal · los cambios se guardan igual')
+      : (s.pendientes ? s.pendientes + ' cambios esperando sincronizar' : '');
+
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet);
+    const onCloseSheets = () => self.setState({ priceId: null, compareId: null, addOpen: false, storeSheet: false });
+
+    return (
+      <div className="app-shell">
+        {s.tab === 'lista' && (
+          <ListaScreen
+            resumenLista={s.items.length + ' insumos · ' + (hechos + bloqueados) + ' listos · ' + grupos.length + ' categorías'}
+            estimadoLabel={estimadoLabel}
+            grupos={grupos}
+            comprarDeNuevo={comprarDeNuevo}
+            onOpenScan={() => self.abrirEscaneo()}
+            onOpenAdd={() => self.setState({ addOpen: true })}
+          />
+        )}
+
+        {s.tab === 'comprando' && (
+          <ComprandoScreen
+            salidaLabel={s.sessions.length ? ('Compra ' + (s.sessions.length + 1) + ' de la salida · cerradas ' + fmt(this.cerradoTotal(), MONEDA)) : 'Primera compra de la salida'}
+            presupuestoMonto={fmt(budget, MONEDA)}
+            comercioActual={storeName(s.stores, s.store)}
+            onOpenStoreSheet={() => self.setState({ storeSheet: true, geo: 'idle', storeDraft: '' })}
+            bandBg={pct > 90 ? '#f4525c' : '#3cc47c'}
+            restanteLabel={fmt(restante, MONEDA)}
+            totalLabel={fmt(total, MONEDA)}
+            miniBars={bars.map((h, i) => ({ h: Math.round(h * 44) + 'px', color: i === bars.length - 1 ? '#f97a5a' : '#dfe3e8' }))}
+            avanceNota={hechos + ' de ' + pendientesItems + ' insumos cargados acá · ' + pct + '% del presupuesto' + (bloqueados ? (' · ' + bloqueados + ' ya comprados antes') : '')}
+            avisoVisible={!!s.aviso}
+            avisoTexto={s.aviso || ''}
+            onCerrarAviso={() => self.setState({ aviso: null })}
+            compraItems={s.items.filter(i => !i.locked).map(decorate).concat(s.items.filter(i => i.locked).map(decorate))}
+            onOpenScan={() => self.abrirEscaneo()}
+            onCerrarCompra={() => {
+              const compradas = s.items.filter(i => i.done && !i.locked && i.unitPrice != null);
+              if (!compradas.length) {
+                self.setState({ aviso: 'Tildá al menos un producto con precio antes de cerrar la compra en ' + storeName(s.stores, s.store) + '.' });
+                return;
+              }
+              const tot = compradas.reduce((a, i) => a + i.unitPrice * i.qty, 0);
+              const usados = s.sessions.map(x => x.store).concat([s.store]);
+              const proximo = s.stores.find(st => usados.indexOf(st.id) === -1);
+              const nombre = storeName(s.stores, s.store);
+              self.guardar('cerrar', { comercio: s.store }).then(() => self.refrescar());
+              self.setState(st => ({
+                items: st.items.map(i => (i.done && !i.locked && i.unitPrice != null) ? Object.assign({}, i, { locked: true, boughtStore: st.store }) : i),
+                sessions: st.sessions.concat([{ store: st.store, storeName: nombre, total: tot, count: compradas.length }]),
+                store: proximo ? proximo.id : st.store,
+                aviso: 'Compra en ' + nombre + ' cerrada por ' + fmt(tot, MONEDA) + '. ' + (proximo ? ('Seguís en ' + proximo.name + ' con lo que falta.') : 'Elegí otro comercio o agregá uno en Ajustes.'),
+              }));
+            }}
+          />
+        )}
+
+        {s.tab === 'gasto' && (
+          <GastoScreen
+            mes={mesActual()}
+            totalMesLabel={fmt(cerradoMesTotal + total, MONEDA)}
+            ahorroNota={s.sessions.length
+              ? (s.sessions.length + (s.sessions.length === 1 ? ' compra cerrada · promedio ' : ' compras cerradas · promedio ') + fmt(this.cerradoTotal() / s.sessions.length, MONEDA))
+              : 'Todavía no cerraste ninguna compra'}
+            compraCursoLabel={'Salida de hoy por categoría · ' + fmt(cerradoHoyTotal + total, MONEDA)}
+            tiles={catTotals.map(c => ({ name: c.name, color: c.color, initials: ini(c.name), total: fmt(c.raw, MONEDA), share: Math.round(c.raw / sum * 100) + '% del total' }))}
+            hayCerradas={sesionesHoy.length > 0}
+            sesiones={sesionesHoy.map((x, i) => ({
+              title: 'Compra ' + (i + 1) + ' · ' + x.storeName,
+              sub: x.count === 1 ? '1 producto' : x.count + ' productos',
+              total: fmt(x.total, MONEDA),
+            }))}
+            historial={sesionesAnteriores.map(x => ({
+              title: fechaCorta(x.fecha) + ' · ' + x.storeName,
+              sub: x.count === 1 ? '1 producto' : x.count + ' productos',
+              total: fmt(x.total, MONEDA),
+            }))}
+          />
+        )}
+
+        {s.tab === 'ajustes' && (
+          <AjustesScreen
+            catsOpen={!!s.catsOpen}
+            catsResumen={s.cats.length + (s.cats.length === 1 ? ' categoría' : ' categorías')}
+            onToggleCats={() => self.setState(st => ({ catsOpen: !st.catsOpen }))}
+            catsEdit={s.cats.map(c => {
+              const n = s.items.filter(i => i.cat === c.id).length;
+              return {
+                name: c.name, color: c.color, initials: ini(c.name),
+                countLabel: n === 1 ? '1 insumo' : n + ' insumos',
+                onDelete: () => { self.setState(st => ({ cats: st.cats.filter(x => x.id !== c.id) })); self.guardar('delCat', { id: c.id }).then(() => self.refrescar()); },
+              };
+            })}
+            newCat={s.newCat}
+            onNewCat={e => self.setState({ newCat: e.target.value })}
+            onAddCat={() => {
+              const n = s.newCat.trim(); if (!n) return;
+              const color = PALETTE[s.cats.length % PALETTE.length];
+              self.setState({ newCat: '' });
+              self.guardar('addCat', { name: n, color }).then(() => self.refrescar());
+            }}
+            storesOpen={!!s.storesOpen}
+            storesResumen={s.stores.length + (s.stores.length === 1 ? ' comercio' : ' comercios')}
+            onToggleStores={() => self.setState(st => ({ storesOpen: !st.storesOpen }))}
+            storesEdit={s.stores.map(st => ({
+              name: st.name,
+              onDelete: () => {
+                self.setState(x => ({ stores: x.stores.filter(y => y.id !== st.id), store: x.store === st.id ? (x.stores.find(y => y.id !== st.id) || { id: null }).id : x.store }));
+                self.guardar('delStore', { id: st.id }).then(() => self.refrescar());
+              },
+            }))}
+            newStore={s.newStore}
+            onNewStore={e => self.setState({ newStore: e.target.value })}
+            onAddStore={() => {
+              const n = s.newStore.trim(); if (!n) return;
+              self.setState({ newStore: '' });
+              self.guardar('addStore', { name: n }).then(() => self.refrescar());
+            }}
+            budgetInput={s.budgetText != null ? s.budgetText : String(budget)}
+            onBudgetType={e => {
+              const limpio = (e.target.value || '').replace(/[^0-9]/g, '').slice(0, 8);
+              self.setState({ budgetText: limpio, budget: limpio ? parseInt(limpio, 10) : 0 });
+            }}
+            onBudgetBlur={() => { self.setState({ budgetText: null }); self.guardar('setBudget', { monto: budget }); }}
+            onBudgetUp={() => { self.setState({ budget: budget + 5000 }); self.guardar('setBudget', { monto: budget + 5000 }); }}
+            onBudgetDown={() => { const v = Math.max(0, budget - 5000); self.setState({ budget: v }); self.guardar('setBudget', { monto: v }); }}
+            invitando={s.invitando}
+            inviteMsg={s.inviteMsg}
+            onInvitar={async () => {
+              self.setState({ invitando: true, inviteMsg: '' });
+              try {
+                const codigo = await self.db.crearInvitacion(s.hogarId);
+                const link = window.location.origin + window.location.pathname + '?invite=' + codigo;
+                try {
+                  await navigator.clipboard.writeText(link);
+                  self.setState({ inviteMsg: 'Link copiado — compartilo con quien quieras sumar a la casa.' });
+                } catch (e) {
+                  self.setState({ inviteMsg: link });
+                }
+              } catch (e) {
+                self.setState({ inviteMsg: e.message || 'No pudimos generar la invitación' });
+              } finally {
+                self.setState({ invitando: false });
+              }
+            }}
+            onSalir={async () => { await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [] }); }}
+          />
+        )}
+
+        {mostrarBanner && <OfflineBanner text={redTexto} onSync={() => this.sincronizar()} />}
+        <TabBar tabs={tabs} />
+
+        <div
+          onClick={onCloseSheets}
+          style={{
+            position: 'absolute', inset: 0, background: 'rgba(25,29,36,.55)', zIndex: 40,
+            opacity: sheetOpen ? 1 : 0, pointerEvents: sheetOpen ? 'auto' : 'none',
+            transition: 'opacity 300ms ease',
+          }}
+        />
+
+        <StoreSheet
+          open={!!s.storeSheet}
+          storePick={s.stores.map(st => ({
+            name: st.name,
+            bg: s.store === st.id ? 'rgba(249,122,90,.12)' : '#faf7f4',
+            border: s.store === st.id ? '#f97a5a' : 'rgba(0,0,0,.06)',
+            onPick: () => self.setState({ store: st.id, storeSheet: false }),
+          }))}
+          storeDraft={s.storeDraft || ''}
+          onStoreDraft={e => self.setState({ storeDraft: e.target.value })}
+          onStoreDraftOk={() => {
+            const n = (s.storeDraft || '').trim(); if (!n) return;
+            self.setState({ storeSheet: false, storeDraft: '' });
+            self.guardar('addStore', { name: n }).then(() => self.refrescar()).then(() => {
+              const nuevo = self.state.stores.find(x => x.name === n);
+              if (nuevo) self.setState({ store: nuevo.id });
+            });
+          }}
+          geoIdle={s.geo !== 'buscando' && s.geo !== 'listo'}
+          geoBuscando={s.geo === 'buscando'}
+          geoListo={s.geo === 'listo'}
+          onGeo={async () => {
+            self.setState({ geo: 'buscando' });
+            try {
+              const pos = await self.db.ubicacion();
+              const cerca = await self.db.comerciosCerca(s.hogarId, pos.lat, pos.lng);
+              if (cerca.length) {
+                self.setState({ geo: 'listo', geoName: cerca[0].name, geoId: cerca[0].id, geoDetalle: 'A ' + cerca[0].metros + ' m de tu ubicación' });
+              } else {
+                self.setState({ geo: 'listo', geoName: 'Comercio nuevo acá', geoId: null, geoLat: pos.lat, geoLng: pos.lng, geoDetalle: 'Ninguno guardado cerca · se crea con tu ubicación' });
+              }
+            } catch (e) {
+              self.setState({ geo: 'listo', geoName: 'No pudimos ubicarte', geoId: null, geoDetalle: 'Revisá el permiso de ubicación y probá de nuevo' });
+            }
+          }}
+          geoNombre={s.geoName || ''}
+          geoDetalle={s.geoDetalle || ''}
+          onGeoUsar={() => {
+            if (s.geoId) { self.setState({ store: s.geoId, storeSheet: false, geo: 'idle' }); return; }
+            const n = s.geoName; if (!n) return;
+            self.setState({ storeSheet: false, geo: 'idle' });
+            self.guardar('addStore', { name: n, lat: s.geoLat, lng: s.geoLng }).then(() => self.refrescar()).then(() => {
+              const nuevo = self.state.stores.find(x => x.name === n);
+              if (nuevo) self.setState({ store: nuevo.id });
+            });
+          }}
+          onClose={onCloseSheets}
+        />
+
+        <PriceSheet
+          open={!!priceItem}
+          itemName={priceItem ? priceItem.name : ''}
+          itemHint={priceItem ? ('Precio por ' + priceItem.unit + ' · ' + storeName(s.stores, s.store)) : ''}
+          draftLabel={fmt(draftNum, MONEDA)}
+          draftNota={priceItem ? ('Cantidad ' + qtyLabel(priceItem) + ' → subtotal ' + fmt(draftNum * priceItem.qty, MONEDA)) : ''}
+          montosRapidos={[500, 1000, 2500, 5000].map(v => ({
+            label: fmt(v, MONEDA).replace(MONEDA + ' ', ''),
+            onTap: () => self.setState({ draft: String(v) }),
+          }))}
+          keys={keys}
+          onClose={onCloseSheets}
+          onOk={() => {
+            const it = priceItem; if (!it) return;
+            self.patch(it.id, i => {
+              const pr = Object.assign({}, i.prices); pr[s.store] = draftNum;
+              return { unitPrice: draftNum, done: true, prices: pr, priceStore: s.store };
+            });
+            self.setState({ priceId: null, draft: '' });
+            self.guardar('setPrice', { id: it.id, precio: draftNum, comercio: s.store });
+            self.guardar('guardarPrecio', { comercio: s.store, name: it.name, precio: draftNum, unit: it.unit });
+          }}
+        />
+
+        <CompareSheet
+          open={!!cmp}
+          name={cmp ? cmp.name : ''}
+          barcode={cmp ? ('Código ' + cmp.code) : ''}
+          rows={compareRows}
+          nota={compareNota}
+          onClose={onCloseSheets}
+          onEliminar={cmp && !cmp.locked ? () => {
+            self.abrirConfirmacion('¿Quitar "' + cmp.name + '" de la lista?', () => {
+              self.setState(st => ({ items: st.items.filter(i => i.id !== cmp.id), compareId: null }));
+              self.guardar('delItem', { id: cmp.id }).then(() => self.refrescar());
+            });
+          } : null}
+        />
+
+        <ConfirmDialog
+          open={!!s.confirmar}
+          mensaje={s.confirmar ? s.confirmar.mensaje : ''}
+          onCancelar={() => self.setState({ confirmar: null })}
+          onConfirmar={() => {
+            const cb = s.confirmar && s.confirmar.onOk;
+            self.setState({ confirmar: null });
+            if (cb) cb();
+          }}
+        />
+
+        <AddItemSheet
+          open={s.addOpen}
+          name={s.addName}
+          onName={e => self.setState({ addName: e.target.value })}
+          cats={s.cats.map(c => ({
+            name: c.name, color: c.color, initials: ini(c.name),
+            cardBg: s.addCat === c.id ? 'rgba(249,122,90,0.1)' : '#faf7f4',
+            border: s.addCat === c.id ? '#f97a5a' : 'rgba(0,0,0,0.06)',
+            textColor: s.addCat === c.id ? '#3d4653' : '#8b8079',
+            onPick: () => self.setState({ addCat: c.id }),
+          }))}
+          qtyLabel={s.addQty + ' ' + s.addUnit}
+          onQtyUp={() => self.setState(st => ({ addQty: st.addQty + 1 }))}
+          onQtyDown={() => self.setState(st => ({ addQty: Math.max(1, st.addQty - 1) }))}
+          units={['u', 'kg', 'L'].map(u => ({
+            name: u, bg: s.addUnit === u ? '#3d4653' : '#f6f1ec', color: s.addUnit === u ? '#ffffff' : '#8b8079',
+            onPick: () => self.setState({ addUnit: u }),
+          }))}
+          onClose={onCloseSheets}
+          onAdd={() => {
+            const n = s.addName.trim(); if (!n) return;
+            self.setState(st => ({
+              items: st.items.concat([{ id: 'tmp' + st.nextId, name: n, cat: st.addCat, qty: st.addQty, unit: st.addUnit, unitPrice: null, done: false, code: 'sin código', prices: {} }]),
+              nextId: st.nextId + 1, addOpen: false, addName: '', addQty: 1,
+            }));
+            self.guardar('addItem', { name: n, cat: s.addCat, qty: s.addQty, unit: s.addUnit }).then(() => self.refrescar());
+          }}
+        />
+
+        <ScanSheet
+          open={s.scan}
+          scanCodigo={s.scanCodigo}
+          scanBuscando={s.scanBuscando}
+          producto={s.scanProducto}
+          noEncontrado={s.scanNoEncontrado}
+          nombreManual={s.scanNombreManual}
+          onNombreManual={e => self.setState({ scanNombreManual: e.target.value })}
+          onDecoded={codigo => self.onScanDecoded(codigo)}
+          onRetry={() => self.abrirEscaneo()}
+          onClose={() => self.setState({ scan: false })}
+          onAgregarEncontrado={() => {
+            const p = s.scanProducto; if (!p) return;
+            const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
+            self.setState({ scan: false });
+            self.guardar('addItem', { name: p.nombre, cat, qty: 1, unit: p.unidad || 'u', code: s.scanCodigo }).then(() => self.refrescar());
+          }}
+          onAgregarManual={() => {
+            const nombre = (s.scanNombreManual || '').trim(); if (!nombre) return;
+            const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
+            const codigo = s.scanCodigo;
+            self.setState({ scan: false });
+            self.guardar('addItem', { name: nombre, cat, qty: 1, unit: 'u', code: codigo }).then(() => self.refrescar());
+            self.db.altaProducto({ codigo, nombre, unidad: 'u' }).catch(() => {});
+          }}
+        />
+      </div>
+    );
+  }
+}

@@ -1,0 +1,58 @@
+:root {
+  --bg-app: #3d4653;
+  --bg-cream: #f0e6dc;
+  --accent: #f97a5a;
+  --accent-dark: #e2603f;
+  --text-dark: #3d4653;
+  --text-muted: #8b8079;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg-app);
+  font-family: Poppins, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: var(--accent-dark); }
+input, button { font-family: Poppins, sans-serif; }
+button { border: none; background: none; padding: 0; font: inherit; }
+
+.app-shell {
+  width: 100%;
+  max-width: 460px;
+  min-height: 100dvh;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes scanline {
+  0% { transform: translateY(-52px); }
+  100% { transform: translateY(52px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

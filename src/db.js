@@ -1,0 +1,227 @@
+// Capa de datos Supabase para la app de compras del hogar.
+// Login email+contraseña, realtime, y cola offline en localStorage.
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = 'https://brgsvnxuvdupnjtwghqq.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_nNfKdMxaN3hNqqfXHncHHA_jCcfgG02'; // clave pública: los datos los protege RLS
+const QUEUE_KEY = 'compras-casa-cola-v1';
+const CACHE_KEY = 'compras-casa-cache-v1';
+
+let sb = null;
+export async function client() {
+  if (sb) return sb;
+  sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+  return sb;
+}
+
+export async function sesion() {
+  const c = await client();
+  const { data } = await c.auth.getSession();
+  return data.session || null;
+}
+export async function entrar(email, pass) {
+  const c = await client();
+  const { data, error } = await c.auth.signInWithPassword({ email, password: pass });
+  if (error) throw error;
+  return data.session;
+}
+export async function registrar(email, pass, nombreHogar) {
+  const c = await client();
+  const { data, error } = await c.auth.signUp({ email, password: pass });
+  if (error) throw error;
+  if (data.session) await asegurarHogar(nombreHogar || 'Mi casa');
+  return data.session;
+}
+export async function salir() { const c = await client(); await c.auth.signOut(); }
+
+export async function enviarRecuperacion(email) {
+  const c = await client();
+  const { error } = await c.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + import.meta.env.BASE_URL });
+  if (error) throw error;
+}
+export async function actualizarPassword(nuevaPass) {
+  const c = await client();
+  const { error } = await c.auth.updateUser({ password: nuevaPass });
+  if (error) throw error;
+}
+// cb(event) se llama con cada cambio de auth de Supabase; nos importa 'PASSWORD_RECOVERY'
+// (el usuario volvió del link del mail de recuperación).
+export async function alCambiarAuth(cb) {
+  const c = await client();
+  const { data } = c.auth.onAuthStateChange((event) => cb(event));
+  return () => data.subscription.unsubscribe();
+}
+
+export async function crearInvitacion(hogarId) {
+  const c = await client();
+  const { data, error } = await c.rpc('crear_invitacion', { p_hogar: hogarId });
+  if (error) throw error;
+  return data; // código
+}
+export async function aceptarInvitacion(codigo) {
+  const c = await client();
+  const { data, error } = await c.rpc('aceptar_invitacion', { p_codigo: codigo });
+  if (error) throw error;
+  return data; // hogarId
+}
+
+export async function asegurarHogar(nombre) {
+  const c = await client();
+  // la última casa a la que se sumó: si aceptó una invitación, esa gana sobre la propia vacía
+  const { data: ses } = await c.auth.getSession();
+  const { data: mios, error: errMios } = await c.from('hogar_miembros').select('hogar_id')
+    .eq('user_id', ses.session.user.id).order('creado_en', { ascending: false }).limit(1);
+  if (errMios) throw errMios; // sin esto, un error de red crearía una casa duplicada
+  if (mios && mios.length) return mios[0].hogar_id;
+  // crear_hogar() inserta hogar + membresía + catálogos iniciales en una transacción
+  const { data, error } = await c.rpc('crear_hogar', { p_nombre: nombre || 'Mi casa' });
+  if (error) throw error;
+  return data;
+}
+
+// ── Lectura completa del estado del hogar ──
+export async function cargar(hogarId) {
+  const c = await client();
+  const [hg, cats, coms, items, compras, precios] = await Promise.all([
+    c.from('hogares').select('*').eq('id', hogarId).single(),
+    c.from('categorias').select('*').eq('hogar_id', hogarId).order('orden'),
+    c.from('comercios').select('*').eq('hogar_id', hogarId).order('nombre'),
+    c.from('lista_items').select('*').eq('hogar_id', hogarId).order('creado_en'),
+    c.from('compras').select('*').eq('hogar_id', hogarId).order('fecha', { ascending: false }),
+    c.from('v_ultimo_precio').select('*').eq('hogar_id', hogarId),
+  ]);
+  const mapaPrecios = {};
+  (precios.data || []).forEach(p => {
+    mapaPrecios[p.nombre] = mapaPrecios[p.nombre] || {};
+    mapaPrecios[p.nombre][p.comercio_id] = Number(p.precio_unitario);
+  });
+  const estado = {
+    hogarId,
+    presupuesto: hg.data ? Number(hg.data.presupuesto_compra) : 35000,
+    cats: (cats.data || []).map(x => ({ id: x.id, name: x.nombre, color: x.color })),
+    stores: (coms.data || []).map(x => ({ id: x.id, name: x.nombre })),
+    items: (items.data || []).map(x => ({
+      id: x.id, name: x.nombre, cat: x.categoria_id, qty: Number(x.cantidad), unit: x.unidad,
+      unitPrice: x.precio_unitario == null ? null : Number(x.precio_unitario),
+      priceStore: x.precio_comercio_id, done: !!x.tildado,
+      locked: !!x.compra_id, boughtStore: x.compra_id ? (compras.data || []).find(k => k.id === x.compra_id)?.comercio_id : null,
+      code: x.codigo_barras || 'sin código', prices: mapaPrecios[x.nombre] || {},
+    })),
+    sessions: (compras.data || []).filter(x => x.cerrada_en).map(x => ({
+      id: x.id, store: x.comercio_id, storeName: ((coms.data || []).find(k => k.id === x.comercio_id) || {}).nombre || '—',
+      total: Number(x.total), fecha: x.fecha, count: (items.data || []).filter(i => i.compra_id === x.id).length,
+    })),
+  };
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(estado)); } catch (e) {}
+  return estado;
+}
+export function cache() {
+  try { const t = localStorage.getItem(CACHE_KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; }
+}
+
+// ── Escrituras, con cola offline ──
+const OPS = {
+  addItem: (c, p) => c.from('lista_items').insert({
+    hogar_id: p.hogarId, categoria_id: p.cat, nombre: p.name, cantidad: p.qty, unidad: p.unit,
+    codigo_barras: p.code && p.code !== 'sin código' ? p.code : null,
+  }),
+  setQty: (c, p) => c.from('lista_items').update({ cantidad: p.qty }).eq('id', p.id),
+  setDone: (c, p) => c.from('lista_items').update({ tildado: p.done }).eq('id', p.id),
+  delItem: (c, p) => c.from('lista_items').delete().eq('id', p.id),
+  setPrice: (c, p) => c.from('lista_items').update({
+    precio_unitario: p.precio, precio_comercio_id: p.comercio, tildado: true,
+  }).eq('id', p.id),
+  addCat: (c, p) => c.from('categorias').insert({ hogar_id: p.hogarId, nombre: p.name, color: p.color }),
+  delCat: (c, p) => c.from('categorias').delete().eq('id', p.id),
+  addStore: (c, p) => c.from('comercios').insert({ hogar_id: p.hogarId, nombre: p.name, lat: p.lat, lng: p.lng }),
+  delStore: (c, p) => c.from('comercios').delete().eq('id', p.id),
+  setBudget: (c, p) => c.from('hogares').update({ presupuesto_compra: p.monto }).eq('id', p.hogarId),
+  cerrar: (c, p) => c.rpc('cerrar_compra', { p_hogar: p.hogarId, p_comercio: p.comercio }),
+  guardarPrecio: (c, p) => c.from('precios').insert({
+    hogar_id: p.hogarId, comercio_id: p.comercio, nombre: p.name, precio_unitario: p.precio, unidad: p.unit,
+  }),
+};
+
+function cola() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; } }
+function guardarCola(q) { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (e) {} }
+export function pendientes() { return cola().length; }
+
+export async function op(nombre, params) {
+  const fn = OPS[nombre];
+  if (!fn) throw new Error('op desconocida: ' + nombre);
+  if (!navigator.onLine) { guardarCola(cola().concat([{ nombre, params }])); return { encolado: true }; }
+  try {
+    const c = await client();
+    const r = await fn(c, params);
+    if (r && r.error) throw r.error;
+    return r;
+  } catch (e) {
+    guardarCola(cola().concat([{ nombre, params }]));
+    return { encolado: true, error: e.message };
+  }
+}
+
+export async function sincronizar() {
+  const q = cola();
+  if (!q.length || !navigator.onLine) return 0;
+  guardarCola([]);
+  const fallidas = [];
+  for (const t of q) {
+    try {
+      const c = await client();
+      const r = await OPS[t.nombre](c, t.params);
+      if (r && r.error) throw r.error;
+    } catch (e) { fallidas.push(t); }
+  }
+  guardarCola(fallidas);
+  return q.length - fallidas.length;
+}
+
+// ── Realtime ──
+export async function escuchar(hogarId, onCambio) {
+  const c = await client();
+  const topic = 'hogar-' + hogarId;
+  // El cliente reutiliza el canal si ya existe uno con este topic (de un intento
+  // anterior en la misma pestaña, HMR, etc.) — hay que sacarlo antes o `canal.on(...)`
+  // explota porque ese canal ya está `subscribe()`-ado.
+  const previo = c.getChannels().find(ch => ch.topic === 'realtime:' + topic);
+  if (previo) await c.removeChannel(previo);
+  const canal = c.channel(topic);
+  ['lista_items', 'categorias', 'comercios', 'compras', 'hogares'].forEach(tabla => {
+    canal.on('postgres_changes', { event: '*', schema: 'public', table: tabla }, () => onCambio(tabla));
+  });
+  canal.subscribe();
+  return () => c.removeChannel(canal);
+}
+
+// ── Productos por código de barras (base compartida) ──
+export async function buscarProducto(codigo) {
+  const c = await client();
+  const { data } = await c.from('productos').select('*').eq('codigo_barras', codigo).maybeSingle();
+  return data || null;
+}
+export async function altaProducto(p) {
+  const c = await client();
+  const { data } = await c.from('productos').insert({
+    codigo_barras: p.codigo, nombre: p.nombre, marca: p.marca || null, unidad: p.unidad || 'u',
+  }).select('*').single();
+  return data;
+}
+export async function ubicacion() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('sin geolocalización'));
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      e => rej(e), { timeout: 8000 });
+  });
+}
+export async function comerciosCerca(hogarId, lat, lng) {
+  const c = await client();
+  const { data } = await c.from('comercios').select('*').eq('hogar_id', hogarId).not('lat', 'is', null);
+  const R = 6371000;
+  return (data || []).map(x => {
+    const dLat = (x.lat - lat) * Math.PI / 180, dLng = (x.lng - lng) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(x.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return { id: x.id, name: x.nombre, metros: Math.round(2 * R * Math.asin(Math.sqrt(a))) };
+  }).sort((a, b) => a.metros - b.metros);
+}
