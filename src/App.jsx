@@ -1,7 +1,7 @@
 import React from 'react';
 import * as db from './db.js';
 import { buscarEnInternet } from './lib/catalogos.js';
-import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta } from './lib/format.js';
+import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta, distancia, haceCuanto } from './lib/format.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import NuevaPasswordScreen from './components/NuevaPasswordScreen.jsx';
 import TabBar from './components/TabBar.jsx';
@@ -15,6 +15,7 @@ import PriceSheet from './components/sheets/PriceSheet.jsx';
 import CompareSheet from './components/sheets/CompareSheet.jsx';
 import AddItemSheet from './components/sheets/AddItemSheet.jsx';
 import ScanSheet from './components/sheets/ScanSheet.jsx';
+import UbicarSheet from './components/sheets/UbicarSheet.jsx';
 import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 
 const MONEDA = '$';
@@ -24,6 +25,7 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
+const SIN_PRECIOS = { estado: '', filas: [] };
 const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false };
 
 export default class App extends React.Component {
@@ -53,6 +55,8 @@ export default class App extends React.Component {
       invitando: false, inviteMsg: '',
       miembros: null, miembrosError: '',
       confirmar: null, ajuste: null,
+      comparte: null, comparteError: '', ubicarId: null,
+      cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '',
     };
   }
 
@@ -109,6 +113,7 @@ export default class App extends React.Component {
       s.ajuste && { ajuste: null },
       (s.priceId || s.compareId || s.addOpen || s.storeSheet) && CERRAR_HOJAS,
       s.scan && { scan: false },
+      s.ubicarId && { ubicarId: null },
       s.confirmar && { confirmar: null },
     ].filter(Boolean);
   }
@@ -164,7 +169,7 @@ export default class App extends React.Component {
   async refrescar(hogarId) {
     const e = await this.db.cargar(hogarId || this.state.hogarId);
     this.setState(st => ({
-      hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items, sessions: e.sessions,
+      hogarId: e.hogarId, cats: e.cats, stores: e.stores, items: e.items, sessions: e.sessions, comparte: e.comparte,
       budget: st.budget == null ? e.presupuesto : st.budget,
       store: st.store && e.stores.some(x => x.id === st.store) ? st.store : (e.stores[0] ? e.stores[0].id : null),
       addCat: st.addCat && e.cats.some(c => c.id === st.addCat) ? st.addCat : (e.cats[0] ? e.cats[0].id : null),
@@ -214,6 +219,58 @@ export default class App extends React.Component {
     this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: { ...i.prices, [comercio]: precio }, priceStore: comercio }));
     this.guardar('setPrice', { id: it.id, precio, comercio });
     this.guardar('guardarPrecio', { comercio, name: it.name, precio, unit: it.unit });
+    if (it.unit === 'u') this.compartir(comercio, it.code, precio);
+  }
+
+  // ── Precios compartidos entre casas ──
+  compartir(comercio, code, precio) {
+    const st = this.state.stores.find(x => x.id === comercio);
+    if (!this.state.comparte || !st || !st.localId || !/^\d{8,14}$/.test(code || '') || !(precio > 0)) return null;
+    return this.guardar('compartirPrecio', { comercio, code, precio, visto: new Date().toISOString() });
+  }
+
+  async buscarPrecios(codigo, pedirUbicacion) {
+    if (!this.state.comparte) return;
+    const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
+    this.setState({ cerca: { estado: 'buscando', filas: [] } });
+    const st = this.state.stores.find(x => x.id === this.state.store);
+    let pos = null;
+    // con el comercio ubicado alcanza; si no, solo se usa el GPS cuando la persona lo pide
+    if (!st || !st.localId) {
+      if (pedirUbicacion) pos = await this.db.ubicacion().catch(() => null);
+      if (!vigente()) return;
+      if (!pos) { this.setState({ cerca: { estado: 'sinUbicacion', filas: [] } }); return; }
+    }
+    try {
+      const filas = await this.db.mejoresPrecios(this.state.hogarId, codigo, st ? st.id : null, pos);
+      if (vigente()) this.setState({ cerca: { estado: 'listo', filas: filas || [] } });
+    } catch (e) {
+      console.error('[precios]', e);
+      if (vigente()) this.setState({ cerca: { estado: 'error', filas: [] } });
+    }
+  }
+
+  async guardarPrecioEscaneado(nombre) {
+    const s = this.state, precio = parseInt(s.precioAca, 10), codigo = s.scanCodigo;
+    const envio = this.compartir(s.store, codigo, precio);
+    if (!envio) return;
+    this.setState({ precioAca: '', precioGuardado: 'Compartiendo…' });
+    if (nombre) this.guardar('guardarPrecio', { comercio: s.store, name: nombre, precio, unit: 'u' });
+    const r = await envio;
+    if (!this._mounted || this.state.scanCodigo !== codigo) return;
+    this.setState({
+      precioGuardado: r.encolado ? 'Precio guardado. Se comparte cuando vuelva la señal.'
+        : r.data ? 'Gracias, ya compartiste el precio.' : 'Este código no se puede comparar entre comercios.',
+    });
+    if (r.data) this.buscarPrecios(codigo);
+  }
+
+  async participar(si) {
+    this.setState({ comparte: si, comparteError: '' });
+    try { await this.db.participar(this.state.hogarId, si); } catch (e) {
+      console.error('[participar]', e);
+      this.setState({ comparte: !si, comparteError: 'No pudimos guardar el cambio. Revisá la conexión y probá de nuevo.' });
+    }
   }
 
   step(it, d) {
@@ -223,7 +280,7 @@ export default class App extends React.Component {
   }
 
   abrirEscaneo() {
-    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '' });
+    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '' });
   }
 
   abrirConfirmacion(mensaje, onOk) {
@@ -231,7 +288,8 @@ export default class App extends React.Component {
   }
 
   async onScanDecoded(codigo) {
-    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '' });
+    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '' },
+      () => this.buscarPrecios(codigo));
     const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
     // primero lo ya cargado en Shoply; si no está, los catálogos públicos
     const p = await this.db.buscarProducto(codigo).catch(() => null);
@@ -452,8 +510,33 @@ export default class App extends React.Component {
       ? (s.pendientes ? 'Sin señal · ' + s.pendientes + ' cambios guardados para sincronizar' : 'Sin señal · los cambios se guardan igual')
       : (s.pendientes ? s.pendientes + ' cambios esperando sincronizar' : '');
 
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan);
-    const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false });
+    const filasCerca = s.cerca.filas;
+    const aca = filasCerca.find(f => f.es_aca);
+    const primeras = filasCerca.slice(0, 3);
+    if (aca && !primeras.includes(aca)) primeras[2] = aca;
+    const ahorro = aca ? aca.precio - filasCerca[0].precio : 0;
+    const comercioActual = s.stores.find(x => x.id === s.store);
+    const comunidad = s.comparte == null ? null : {
+      estado: s.comparte ? s.cerca.estado : 'inactiva',
+      filas: primeras.map(f => ({
+        id: f.local_id, nombre: f.nombre, precio: fmt(f.precio, MONEDA), mejor: f === filasCerca[0],
+        detalle: (f.es_aca ? 'Donde comprás ahora' : 'A ' + distancia(f.metros)) + ' · ' + haceCuanto(f.visto_en),
+      })),
+      nota: ahorro > 0 ? 'Son ' + fmt(ahorro, MONEDA) + ' menos que en ' + aca.nombre + '.' : '',
+      onActivar: () => self.setState({ scan: false, tab: 'ajustes', ajuste: 'comunidad' }),
+      onUbicarme: () => self.buscarPrecios(s.scanCodigo, true),
+      onReintentar: () => self.buscarPrecios(s.scanCodigo),
+      comercio: comercioActual ? comercioActual.name : '',
+      ubicado: !!(comercioActual && comercioActual.localId),
+      onUbicarComercio: () => self.setState({ ubicarId: s.store }),
+      precioAca: s.precioAca,
+      onPrecioAca: e => self.setState({ precioAca: e.target.value.replace(/\D/g, '').slice(0, 8) }),
+      onGuardarPrecio: () => self.guardarPrecioEscaneado(s.scanProducto ? s.scanProducto.nombre : (s.scanNombreManual || '').trim()),
+      guardado: s.precioGuardado,
+    };
+
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId);
+    const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
     return (
       <div className="app-shell">
@@ -529,6 +612,10 @@ export default class App extends React.Component {
 
         {s.tab === 'ajustes' && (
           <AjustesScreen
+            comparte={s.comparte}
+            comparteError={s.comparteError}
+            onParticipar={() => self.participar(!s.comparte)}
+            comerciosUbicar={s.stores.map(st => ({ id: st.id, name: st.name, ubicado: !!st.localId, onUbicar: () => self.setState({ ubicarId: st.id }) }))}
             abierta={s.ajuste}
             onAbrir={id => self.setState({ ajuste: id })}
             catsResumen={s.cats.length + (s.cats.length === 1 ? ' categoría' : ' categorías')}
@@ -734,6 +821,7 @@ export default class App extends React.Component {
 
         <ScanSheet
           open={s.scan}
+          comunidad={comunidad}
           scanCodigo={s.scanCodigo}
           scanBuscando={s.scanBuscando}
           producto={s.scanProducto}
@@ -747,6 +835,7 @@ export default class App extends React.Component {
           onAgregarEncontrado={() => {
             const p = s.scanProducto; if (!p) return;
             const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
+            self.guardarPrecioEscaneado(p.nombre);
             self.setState({ scan: false });
             self.guardar('addItem', { name: p.nombre, cat, qty: 1, unit: p.unidad || 'u', code: s.scanCodigo }).then(() => self.refrescar());
           }}
@@ -754,10 +843,25 @@ export default class App extends React.Component {
             const nombre = (s.scanNombreManual || '').trim(); if (!nombre) return;
             const cat = (s.cats.find(c => c.name === 'Almacén') || s.cats[0] || {}).id;
             const codigo = s.scanCodigo;
+            self.guardarPrecioEscaneado(nombre);
             self.setState({ scan: false });
             self.guardar('addItem', { name: nombre, cat, qty: 1, unit: 'u', code: codigo }).then(() => self.refrescar());
             self.db.altaProducto({ codigo, nombre, marca: s.scanInternet && s.scanInternet.marca, unidad: 'u' }).catch(() => {});
           }}
+        />
+
+        <UbicarSheet
+          comercio={s.stores.find(x => x.id === s.ubicarId) || null}
+          onBuscar={async () => {
+            const pos = await self.db.ubicacion(true);
+            return { pos, locales: await self.db.localesCerca(s.hogarId, pos) };
+          }}
+          onElegir={async (comercio, pos, nombre, local) => {
+            const localId = await self.db.vincularLocal(s.hogarId, comercio.id, pos, nombre, local);
+            self.setState(st => ({ ubicarId: null, stores: st.stores.map(x => (x.id === comercio.id ? { ...x, localId } : x)) }),
+              () => { if (self.state.scan && self.state.scanCodigo) self.buscarPrecios(self.state.scanCodigo); });
+          }}
+          onClose={() => self.setState({ ubicarId: null })}
         />
       </div>
     );

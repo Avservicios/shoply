@@ -67,6 +67,7 @@ export default function AjustesScreen({
   budgetInput, onBudgetType, onBudgetBlur, onBudgetUp, onBudgetDown,
   miembrosResumen, onAbrirMiembros, miembros, miembrosError,
   invitando, inviteMsg, onInvitar, onSalir,
+  comparte, comparteError, onParticipar, comerciosUbicar,
 }) {
   const seccion = (id, alAbrir) => ({
     abierta: abierta === id,
@@ -135,6 +136,31 @@ export default function AjustesScreen({
           ))}
           <Nuevo valor={newStore} onCambio={onNewStore} onCrear={onAddStore} placeholder="Nuevo comercio" />
         </Seccion>
+
+        {comparte != null && (
+          <Seccion {...seccion('comunidad')} titulo="Precios compartidos" resumen={comparte ? 'Participás' : 'No participás'}>
+            <div style={{ font: texto(400, 15, 1.45), color: C.gris }}>
+              Al escanear un producto ves dónde está más barato cerca, y los precios que cargás con código de barras los ven las otras casas que participan.
+            </div>
+            <div style={{ font: texto(400, 15, 1.45), color: C.gris, marginTop: 8 }}>
+              Se comparten el producto, el precio, el comercio, su ubicación y la fecha. Nunca tu nombre, tu mail, tu lista ni tus gastos.
+              {comparte && ' Si dejás de participar, se borran los precios que compartió tu casa.'}
+            </div>
+            {comparteError && <div role="alert" style={{ font: texto(500, 15, 1.4), color: C.error, marginTop: 8 }}>{comparteError}</div>}
+            <BotonGrande secundario={comparte} onClick={onParticipar} style={{ marginTop: 12 }}>{comparte ? 'Dejar de participar' : 'Participar'}</BotonGrande>
+            {comparte && (
+              <div style={{ marginTop: 12 }}>
+                {comerciosUbicar.map((c, i) => (
+                  <div key={c.id} style={fila(i)}>
+                    <div style={{ flex: 1, minWidth: 0, font: texto(600, 16), overflowWrap: 'anywhere' }}>{c.name}</div>
+                    <span style={{ font: texto(400, 14), color: C.gris, flex: 'none' }}>{c.ubicado ? 'En el mapa' : 'Sin ubicar'}</span>
+                    <Boton onClick={c.onUbicar} etiqueta={(c.ubicado ? 'Cambiar ubicación de ' : 'Ubicar ') + c.name} style={{ minHeight: 48, padding: '0 4px', flex: 'none', font: texto(600, 15), color: C.acentoTexto }}>{c.ubicado ? 'Cambiar' : 'Ubicar'}</Boton>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Seccion>
+        )}
 
         <BotonGrande secundario onClick={onSalir} style={{ background: 'transparent', border: `1.5px solid ${C.borde}`, flex: 'none', minHeight: alto(44, 6.6, 54) }}>Salir de la cuenta</BotonGrande>
       </Cuerpo>

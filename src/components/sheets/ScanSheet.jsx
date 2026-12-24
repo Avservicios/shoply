@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { iniciarEscaneo, normalizarCodigo } from '../../lib/escaner.js';
 import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Nota, Tirador, deslizar, texto } from '../ui.jsx';
+import MejoresPrecios from './MejoresPrecios.jsx';
 import { useArrastre } from '../../lib/arrastre.js';
 
 const SUBIDA_MS = 400;
@@ -18,7 +19,7 @@ function CornerBracket({ side }) {
 
 export default function ScanSheet({
   open, scanCodigo, scanBuscando, producto, noEncontrado, fuente,
-  nombreManual, onNombreManual,
+  nombreManual, onNombreManual, comunidad,
   onDecoded, onRetry, onClose, onAgregarEncontrado, onAgregarManual,
 }) {
   const videoRef = useRef(null);
@@ -73,7 +74,8 @@ export default function ScanSheet({
 
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-label="Escanear producto" style={{
-      position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50, overflow: 'hidden',
+      position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50, overflowX: 'hidden',
+      overflowY: hayResultado ? 'auto' : 'hidden', overscrollBehavior: 'contain',
       minHeight: 'max(40dvh, 220px)', height: hayResultado ? 'auto' : 'max(40dvh, 220px)', maxHeight: '94%',
       borderRadius: '28px 28px 0 0', boxShadow: '0 -10px 34px rgba(20,25,32,.32)',
       background: oscuro ? C.escena : C.tarjeta, color: oscuro ? '#fff' : C.texto, ...deslizar(open),
@@ -150,6 +152,7 @@ export default function ScanSheet({
               <Nota style={{ fontSize: 14, marginTop: 4 }}>Código {scanCodigo}</Nota>
             </div>
           )}
+          {comunidad && <MejoresPrecios {...comunidad} />}
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             <BotonGrande secundario onClick={() => { setIntento(n => n + 1); onRetry(); }} style={{ flex: 2, width: 'auto', padding: '0 8px', font: texto(600, 16, 1.2) }}>Otro</BotonGrande>
             <BotonGrande onClick={producto ? onAgregarEncontrado : onAgregarManual} disabled={faltaNombre}

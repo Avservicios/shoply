@@ -105,8 +105,10 @@ export async function cargar(hogarId) {
   const estado = {
     hogarId,
     presupuesto: hg.data ? Number(hg.data.presupuesto_compra) : 35000,
+    // null: la base todavía no tiene corrido supabase/comunidad.sql
+    comparte: hg.data && 'comparte_precios' in hg.data ? hg.data.comparte_precios : null,
     cats: (cats.data || []).map(x => ({ id: x.id, name: x.nombre, color: x.color })),
-    stores: (coms.data || []).map(x => ({ id: x.id, name: x.nombre })),
+    stores: (coms.data || []).map(x => ({ id: x.id, name: x.nombre, localId: x.local_id || null })),
     items: (items.data || []).map(x => ({
       id: x.id, name: x.nombre, cat: x.categoria_id, qty: Number(x.cantidad), unit: x.unidad,
       unitPrice: x.precio_unitario == null ? null : Number(x.precio_unitario),
@@ -146,6 +148,9 @@ const OPS = {
   cerrar: (c, p) => c.rpc('cerrar_compra', { p_hogar: p.hogarId, p_comercio: p.comercio }),
   guardarPrecio: (c, p) => c.from('precios').insert({
     hogar_id: p.hogarId, comercio_id: p.comercio, nombre: p.name, precio_unitario: p.precio, unidad: p.unit,
+  }),
+  compartirPrecio: (c, p) => c.rpc('compartir_precio', {
+    p_hogar: p.hogarId, p_comercio: p.comercio, p_codigo: p.code, p_precio: p.precio, p_visto: p.visto,
   }),
 };
 
@@ -214,12 +219,35 @@ export async function altaProducto(p) {
   }).select('*').single();
   return data;
 }
-export async function ubicacion() {
+// ── Precios compartidos entre casas (supabase/comunidad.sql) ──
+export async function participar(hogarId, si) {
+  const c = await client();
+  const { error } = await c.from('hogares').update({ comparte_precios: si }).eq('id', hogarId).select('id').single();
+  if (error) throw error;
+}
+async function rpc(nombre, params) {
+  const c = await client();
+  const { data, error } = await c.rpc(nombre, params);
+  if (error) throw error;
+  return data;
+}
+export const mejoresPrecios = (hogarId, codigo, comercio, pos) => rpc('mejores_precios', {
+  p_hogar: hogarId, p_codigo: codigo, p_comercio: comercio, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null,
+});
+export const localesCerca = (hogarId, pos) => rpc('locales_cerca', { p_hogar: hogarId, p_lat: pos.lat, p_lng: pos.lng });
+export const vincularLocal = (hogarId, comercio, pos, nombre, local) => rpc('vincular_local', {
+  p_hogar: hogarId, p_comercio: comercio, p_lat: pos.lat, p_lng: pos.lng, p_nombre: nombre, p_local: local,
+});
+
+// precisa: exige el GPS, para no ubicar un comercio a varias cuadras
+export async function ubicacion(precisa = false) {
   return new Promise((res, rej) => {
-    if (!navigator.geolocation) return rej(new Error('sin geolocalización'));
+    if (!navigator.geolocation) return rej(Object.assign(new Error('sin geolocalización'), { code: 2 }));
     navigator.geolocation.getCurrentPosition(
-      p => res({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      e => rej(e), { timeout: 8000 });
+      p => (precisa && p.coords.accuracy > 150
+        ? rej(Object.assign(new Error('ubicación imprecisa'), { code: 'imprecisa' }))
+        : res({ lat: p.coords.latitude, lng: p.coords.longitude })),
+      e => rej(e), { timeout: precisa ? 15000 : 8000, enableHighAccuracy: precisa });
   });
 }
 export async function comerciosCerca(hogarId, lat, lng) {
