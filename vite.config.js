@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: false, // ya está escrito a mano en public/manifest.json
       workbox: {
         // precachea el shell (JS/CSS/HTML/íconos) para que la app abra sin señal
-        globPatterns: ['**/*.{js,css,html,png,svg,json}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,json,wasm}'],
       },
     }),
   ],

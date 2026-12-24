@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { iniciarEscaneo, normalizarCodigo } from '../../lib/escaner.js';
 
 function CornerBracket({ side }) {
   const base = { position: 'absolute', width: 22, height: 22, borderColor: '#f97a5a', borderStyle: 'solid', borderWidth: 0, zIndex: 2 };
@@ -18,9 +19,6 @@ function inputStyle(extra) {
   };
 }
 
-// Cámara trasera cuando existe (celulares); si no hay ('ideal', no exacta), usa la que haya (webcam de escritorio).
-const CONSTRAINTS = { video: { facingMode: { ideal: 'environment' } } };
-
 export default function ScanSheet({
   open, scanCodigo, scanBuscando, producto, noEncontrado,
   nombreManual, onNombreManual,
@@ -28,32 +26,39 @@ export default function ScanSheet({
 }) {
   const videoRef = useRef(null);
   const [camError, setCamError] = useState('');
+  const [linterna, setLinterna] = useState(null); // { usar, on } si el equipo tiene
+  const [intento, setIntento] = useState(0); // reabre la cámara aunque no haya leído nada
+  const [codigoManual, setCodigoManual] = useState('');
   const escaneando = open && !scanCodigo;
 
   useEffect(() => {
     if (!escaneando) return;
     setCamError('');
+    setLinterna(null);
+    setCodigoManual('');
     let activo = true;
-    let controls = null;
-    // separado en su propio chunk: @zxing/library es pesada y solo hace falta acá
-    import('@zxing/browser').then(({ BrowserMultiFormatReader }) => {
-      if (!activo) return null;
-      const reader = new BrowserMultiFormatReader();
-      return reader.decodeFromConstraints(CONSTRAINTS, videoRef.current, (result) => {
-        if (result && activo) {
-          activo = false;
-          onDecoded(result.getText());
-        }
-      });
-    }).then(c => { if (c) { controls = c; if (!activo) c.stop(); } })
-      .catch(e => { if (activo) setCamError(e.message || 'No pudimos usar la cámara'); });
+    let sesion = null;
+    iniciarEscaneo(videoRef.current, codigo => {
+      if (!activo) return;
+      activo = false;
+      onDecoded(codigo);
+    }).then(x => {
+      sesion = x;
+      if (!activo) x.detener();
+      else if (x.linterna) setLinterna({ usar: x.linterna, on: false });
+    }).catch(e => { if (activo) setCamError(e.message || 'No pudimos usar la cámara'); });
 
     return () => {
       activo = false;
-      if (controls) controls.stop();
+      if (sesion) sesion.detener();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [escaneando]);
+  }, [escaneando, intento]);
+
+  const usarManual = () => {
+    const c = codigoManual.replace(/\D/g, '');
+    if (c.length >= 6) onDecoded(normalizarCodigo(c));
+  };
 
   return (
     <div style={{
@@ -70,7 +75,7 @@ export default function ScanSheet({
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 20 }}>
         {escaneando && (
-          <div style={{ width: 280, height: 190, borderRadius: 22, position: 'relative', overflow: 'hidden', background: '#000', boxShadow: '0 10px 26px rgba(0,0,0,.24)' }}>
+          <div style={{ width: '100%', maxWidth: 340, height: 230, flex: 'none', borderRadius: 22, position: 'relative', overflow: 'hidden', background: '#000', boxShadow: '0 10px 26px rgba(0,0,0,.24)' }}>
             <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: camError ? 'none' : 'block' }} />
             {!camError && (
               <>
@@ -90,7 +95,30 @@ export default function ScanSheet({
         )}
 
         {escaneando && !camError && (
-          <div style={{ font: '500 13px/1.5 Poppins,sans-serif', color: '#e8dfd6' }}>Apuntá la cámara al código de barras…</div>
+          <div style={{ font: '500 13px/1.5 Poppins,sans-serif', color: '#e8dfd6' }}>Apuntá al código, a unos 15 cm y con buena luz</div>
+        )}
+        {escaneando && linterna && (
+          <div
+            onClick={() => {
+              const on = !linterna.on;
+              linterna.usar(on).then(() => setLinterna({ ...linterna, on })).catch(() => setLinterna(null));
+            }}
+            style={{ padding: '11px 18px', borderRadius: 999, background: linterna.on ? '#f97a5a' : 'rgba(255,255,255,.12)', color: '#fff', font: '600 11px/1 Poppins,sans-serif', cursor: 'pointer' }}
+          >
+            {linterna.on ? 'Apagar linterna' : 'Prender linterna'}
+          </div>
+        )}
+        {escaneando && (
+          <div style={{ display: 'flex', gap: 8, width: '100%', maxWidth: 340 }}>
+            <input
+              value={codigoManual} onChange={e => setCodigoManual(e.target.value)} inputMode="numeric"
+              placeholder="O escribí el número" style={inputStyle({ flex: 1, minWidth: 0, width: 'auto' })}
+            />
+            <div
+              onClick={usarManual}
+              style={{ display: 'flex', alignItems: 'center', background: '#f97a5a', borderRadius: 999, padding: '13px 18px', color: '#fff', font: '600 11px/1 Poppins,sans-serif', cursor: 'pointer' }}
+            >Buscar</div>
+          </div>
         )}
         {escaneando && camError && (
           <div style={{ font: '500 12.5px/1.4 Poppins,sans-serif', color: '#e8dfd6', textAlign: 'center' }}>
@@ -148,7 +176,7 @@ export default function ScanSheet({
 
       <div style={{ display: 'flex', justifyContent: 'center', gap: 10, padding: '0 20px calc(env(safe-area-inset-bottom, 0px) + 24px)', flex: 'none' }}>
         <div
-          onClick={onRetry}
+          onClick={() => { setIntento(n => n + 1); onRetry(); }}
           style={{ padding: '13px 22px', borderRadius: 999, background: 'rgba(255,255,255,.12)', color: '#e8dfd6', font: '600 11px/1 Poppins,sans-serif', letterSpacing: '.08em', textTransform: 'uppercase', cursor: 'pointer' }}
         >
           Escanear otro
