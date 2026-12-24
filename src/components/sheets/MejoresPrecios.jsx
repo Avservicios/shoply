@@ -3,7 +3,7 @@ import { Boton, C, Campo, Icono, Nota, texto } from '../ui.jsx';
 const linea = { width: '100%', minHeight: 46, padding: '4px 14px', borderRadius: 18, background: C.fondo, gap: 10, justifyContent: 'flex-start', textAlign: 'left', font: texto(600, 15, 1.3) };
 
 // Lo que cargaron las casas que participan, dentro del resultado del lector.
-export default function MejoresPrecios({ estado, filas, nota, onActivar, onUbicarme, onReintentar, comercio, ubicado, onUbicarComercio, precioAca, onPrecioAca, onGuardarPrecio, guardado }) {
+export default function MejoresPrecios({ estado, filas, nota, onActivar, onUbicarme, onReintentar, comercio, ubicado, onUbicarComercio, precioAca, onPrecioAca, onGuardarPrecio, guardado, confirmar }) {
   if (estado === 'inactiva') {
     return <Boton onClick={onActivar} style={{ ...linea, marginTop: 10 }}><Icono n="pin" s={22} />Ver los mejores precios cerca</Boton>;
   }
@@ -31,7 +31,16 @@ export default function MejoresPrecios({ estado, filas, nota, onActivar, onUbica
       {comercio && !ubicado && (
         <Boton onClick={onUbicarComercio} style={{ ...linea, marginTop: 8 }}><Icono n="pin" s={22} />Ubicar {comercio} para compartir precios</Boton>
       )}
-      {comercio && ubicado && (guardado ? <div role="status" style={{ font: texto(600, 15, 1.4), marginTop: 8 }}>{guardado}</div> : (
+      {comercio && ubicado && !guardado && confirmar && (
+        <div role="group" aria-label={confirmar.pregunta} style={{ marginTop: 8 }}>
+          <div style={{ font: texto(600, 15, 1.35), marginBottom: 6 }}>{confirmar.pregunta}</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Boton onClick={confirmar.onIgual} style={{ ...linea, flex: 1, justifyContent: 'center' }}><Icono n="ok" s={18} w={3} />Sigue igual</Boton>
+            <Boton onClick={confirmar.onCambio} style={{ ...linea, flex: 1, justifyContent: 'center' }}>Cambió</Boton>
+          </div>
+        </div>
+      )}
+      {comercio && ubicado && (guardado || !confirmar) && (guardado ? <div role="status" style={{ font: texto(600, 15, 1.4), marginTop: 8 }}>{guardado}</div> : (
         <form onSubmit={e => { e.preventDefault(); onGuardarPrecio(); }} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <Campo value={precioAca} onChange={onPrecioAca} inputMode="numeric" placeholder={'$ en ' + comercio} style={{ flex: 1 }} />
           <Boton type="submit" disabled={!precioAca} style={{ minHeight: 46, padding: '0 16px', borderRadius: 18, background: C.fondo, color: precioAca ? C.texto : C.gris, font: texto(600, 15), flex: 'none' }}>Compartir</Boton>

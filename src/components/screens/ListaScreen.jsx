@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApariencia } from '../../lib/tema.js';
 import { BotonGrande, BotonIcono, C, Chip, Chips, Cuerpo, Encabezado, FilaProducto, Icono, InsigniaCat, Mosaico, Tarjeta, Titulo, YaComprados, alto, texto } from '../ui.jsx';
 
-export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd }) {
+export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan, grupos, comprados, comprarDeNuevo, onOpenAdd, onConviene }) {
   const gondola = useApariencia().tema === 'gondola';
   const [filtro, setFiltro] = useState(null);
   const verComprados = filtro === 'comprados' && comprados.length > 0;
@@ -28,8 +28,9 @@ export default function ListaScreen({ estimado, estimadoNota, porComprar, faltan
       </Encabezado>
 
       <Cuerpo>
-        {(grupos.length > 1 || comprados.length > 0) && (
+        {(grupos.length > 1 || comprados.length > 0 || onConviene) && (
           <Chips>
+            {onConviene && <Chip onClick={onConviene} aria-haspopup="dialog" style={{ color: C.acentoTexto }}><Icono n="pin" s={18} />Dónde conviene</Chip>}
             <Chip activo={!activo && !verComprados} aria-pressed={!activo && !verComprados} onClick={() => setFiltro(null)}>Todo</Chip>
             {grupos.map(g => <Chip key={g.id} activo={activo === g.id} aria-pressed={activo === g.id} onClick={() => setFiltro(g.id)}>{g.name}</Chip>)}
             {comprados.length > 0 && <Chip activo={verComprados} aria-pressed={verComprados} onClick={() => setFiltro('comprados')}>Comprados {comprados.length}</Chip>}

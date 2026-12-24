@@ -234,6 +234,9 @@ async function rpc(nombre, params) {
 export const mejoresPrecios = (hogarId, codigo, comercio, pos) => rpc('mejores_precios', {
   p_hogar: hogarId, p_codigo: codigo, p_comercio: comercio, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null,
 });
+export const convieneComprar = (hogarId, comercio, pos) => rpc('conviene_comprar', {
+  p_hogar: hogarId, p_comercio: comercio, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null,
+});
 export const localesCerca = (hogarId, pos) => rpc('locales_cerca', { p_hogar: hogarId, p_lat: pos.lat, p_lng: pos.lng });
 export const vincularLocal = (hogarId, comercio, pos, nombre, local) => rpc('vincular_local', {
   p_hogar: hogarId, p_comercio: comercio, p_lat: pos.lat, p_lng: pos.lng, p_nombre: nombre, p_local: local,

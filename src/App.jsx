@@ -16,6 +16,7 @@ import CompareSheet from './components/sheets/CompareSheet.jsx';
 import AddItemSheet from './components/sheets/AddItemSheet.jsx';
 import ScanSheet from './components/sheets/ScanSheet.jsx';
 import UbicarSheet from './components/sheets/UbicarSheet.jsx';
+import ConvieneSheet from './components/sheets/ConvieneSheet.jsx';
 import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 
 const MONEDA = '$';
@@ -26,7 +27,7 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
 const SIN_PRECIOS = { estado: '', filas: [] };
-const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false };
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null };
 
 export default class App extends React.Component {
   constructor(p) {
@@ -56,7 +57,8 @@ export default class App extends React.Component {
       miembros: null, miembrosError: '',
       confirmar: null, ajuste: null,
       comparte: null, comparteError: '', ubicarId: null,
-      cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '',
+      cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
+      conviene: null, // { estado, filas, conGps }
     };
   }
 
@@ -111,7 +113,7 @@ export default class App extends React.Component {
     return [
       s.tab !== 'lista' && { tab: 'lista' },
       s.ajuste && { ajuste: null },
-      (s.priceId || s.compareId || s.addOpen || s.storeSheet) && CERRAR_HOJAS,
+      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene) && CERRAR_HOJAS,
       s.scan && { scan: false },
       s.ubicarId && { ubicarId: null },
       s.confirmar && { confirmar: null },
@@ -250,8 +252,40 @@ export default class App extends React.Component {
     }
   }
 
-  async guardarPrecioEscaneado(nombre) {
-    const s = this.state, precio = parseInt(s.precioAca, 10), codigo = s.scanCodigo;
+  // El valor medio de los demás comercios, si este precio queda muy lejos (suele ser un cero de más o de menos)
+  precioRaro(precio) {
+    const otros = this.state.cerca.filas.filter(f => !f.raro && !f.es_aca).map(f => f.precio).sort((a, b) => a - b);
+    if (!otros.length || !(precio > 0)) return null;
+    const m = (otros[(otros.length - 1) >> 1] + otros[otros.length >> 1]) / 2;
+    return precio < m / 2 || precio > m * 2 ? m : null;
+  }
+
+  compartirEscaneado(nombre) {
+    const precio = parseInt(this.state.precioAca, 10), medio = this.precioRaro(precio);
+    if (!medio) { this.guardarPrecioEscaneado(nombre); return; }
+    this.abrirConfirmacion('¿Seguro que sale ' + fmt(precio, MONEDA) + '? En otros comercios está cerca de ' + fmt(medio, MONEDA) + '.',
+      () => this.guardarPrecioEscaneado(nombre), { textoConfirmar: 'Sí, está bien', textoCancelar: 'Corregir' });
+  }
+
+  async compararLista() {
+    this.setState({ conviene: { estado: 'buscando', filas: [] } });
+    const vigente = () => this._mounted && this.state.conviene;
+    const st = this.state.stores.find(x => x.id === this.state.store);
+    const pos = await this.db.ubicacion().catch(() => null);
+    if (!vigente()) return;
+    if (!pos && !(st && st.localId)) { this.setState({ conviene: { estado: 'sinUbicacion', filas: [] } }); return; }
+    try {
+      const filas = await this.db.convieneComprar(this.state.hogarId, st ? st.id : null, pos);
+      if (vigente()) this.setState({ conviene: { estado: 'listo', filas: filas || [], conGps: !!pos } });
+    } catch (e) {
+      console.error('[conviene]', e);
+      if (vigente()) this.setState({ conviene: { estado: 'error', filas: [] } });
+    }
+  }
+
+  async guardarPrecioEscaneado(nombre, confirmado) {
+    const s = this.state, precio = confirmado || parseInt(s.precioAca, 10), codigo = s.scanCodigo;
+    const raro = !confirmado && this.precioRaro(precio);
     const envio = this.compartir(s.store, codigo, precio);
     if (!envio) return;
     this.setState({ precioAca: '', precioGuardado: 'Compartiendo…' });
@@ -260,7 +294,7 @@ export default class App extends React.Component {
     if (!this._mounted || this.state.scanCodigo !== codigo) return;
     this.setState({
       precioGuardado: r.encolado ? 'Precio guardado. Se comparte cuando vuelva la señal.'
-        : r.data ? 'Gracias, ya compartiste el precio.' : 'Este código no se puede comparar entre comercios.',
+        : r.data ? (raro ? 'Gracias. Como es muy distinto a los demás, puede tardar en recomendarse hasta que otra casa lo confirme.' : 'Gracias, ya compartiste el precio.') : 'Este código no se puede comparar entre comercios.',
     });
     if (r.data) this.buscarPrecios(codigo);
   }
@@ -280,11 +314,11 @@ export default class App extends React.Component {
   }
 
   abrirEscaneo() {
-    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '' });
+    this.setState({ scan: true, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false });
   }
 
-  abrirConfirmacion(mensaje, onOk) {
-    this.setState({ confirmar: { mensaje, onOk } });
+  abrirConfirmacion(mensaje, onOk, textos) {
+    this.setState({ confirmar: { mensaje, onOk, ...textos } });
   }
 
   async onScanDecoded(codigo) {
@@ -514,13 +548,16 @@ export default class App extends React.Component {
     const aca = filasCerca.find(f => f.es_aca);
     const primeras = filasCerca.slice(0, 3);
     if (aca && !primeras.includes(aca)) primeras[2] = aca;
-    const ahorro = aca ? aca.precio - filasCerca[0].precio : 0;
+    const mejor = filasCerca[0] && !filasCerca[0].raro ? filasCerca[0] : null;
+    const ahorro = aca && !aca.raro && mejor ? aca.precio - mejor.precio : 0;
+    const nombreEscaneado = s.scanProducto ? s.scanProducto.nombre : (s.scanNombreManual || '').trim();
     const comercioActual = s.stores.find(x => x.id === s.store);
     const comunidad = s.comparte == null ? null : {
       estado: s.comparte ? s.cerca.estado : 'inactiva',
       filas: primeras.map(f => ({
-        id: f.local_id, nombre: f.nombre, precio: fmt(f.precio, MONEDA), mejor: f === filasCerca[0],
-        detalle: (f.es_aca ? 'Donde comprás ahora' : 'A ' + distancia(f.metros)) + ' · ' + haceCuanto(f.visto_en),
+        id: f.local_id, nombre: f.nombre, precio: fmt(f.precio, MONEDA), mejor: f === mejor,
+        detalle: (f.es_aca ? 'Donde comprás ahora' : 'A ' + distancia(f.metros)) + ' · ' + haceCuanto(f.visto_en)
+          + (f.raro ? ' · a confirmar' : f.casas > 1 ? ' · lo vieron ' + f.casas + ' casas' : ''),
       })),
       nota: ahorro > 0 ? 'Son ' + fmt(ahorro, MONEDA) + ' menos que en ' + aca.nombre + '.' : '',
       onActivar: () => self.setState({ scan: false, tab: 'ajustes', ajuste: 'comunidad' }),
@@ -531,11 +568,36 @@ export default class App extends React.Component {
       onUbicarComercio: () => self.setState({ ubicarId: s.store }),
       precioAca: s.precioAca,
       onPrecioAca: e => self.setState({ precioAca: e.target.value.replace(/\D/g, '').slice(0, 8) }),
-      onGuardarPrecio: () => self.guardarPrecioEscaneado(s.scanProducto ? s.scanProducto.nombre : (s.scanNombreManual || '').trim()),
+      onGuardarPrecio: () => self.compartirEscaneado(nombreEscaneado),
+      // si ya lo cargó esta casa hoy, no hace falta volver a preguntar
+      confirmar: !aca || s.precioCambio || (aca.mio_en && haceCuanto(aca.mio_en) === 'hoy') ? null : {
+        pregunta: '¿En ' + aca.nombre + ' sale ' + fmt(aca.precio, MONEDA) + '?',
+        onIgual: () => self.guardarPrecioEscaneado(nombreEscaneado, aca.precio),
+        onCambio: () => self.setState({ precioCambio: true }),
+      },
       guardado: s.precioGuardado,
     };
 
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId);
+    const lugares = s.conviene ? s.conviene.filas : [];
+    const l0 = lugares[0], lAca = lugares.find(l => l.es_aca), contra = lAca && lAca !== l0 ? lAca : lugares[1];
+    const difLista = contra ? contra.estimado - l0.estimado : 0;
+    const conviene = {
+      estado: s.conviene ? s.conviene.estado : '',
+      ahorro: Math.round(difLista) > 0 ? 'En ' + l0.nombre + ' gastás unos ' + fmt(difLista, MONEDA) + ' menos que en ' + contra.nombre + '.' : '',
+      filas: lugares.slice(0, 5).map(l => ({
+        id: l.local_id, nombre: l.nombre, total: fmt(l.estimado, MONEDA), mejor: l === l0 && lugares.length > 1,
+        // sin GPS la distancia sería desde el comercio elegido, no desde donde está la persona
+        detalle: (s.conviene.conGps ? 'A ' + distancia(l.metros) + ' · ' : '') + 'precio de ' + l.con_precio + ' de ' + l.comparables,
+      })),
+      notas: !l0 ? [] : [
+        lugares.length === 1 && 'Por ahora solo hay precios de este comercio.',
+        lugares.some(l => l.con_precio < l.comparables) && 'Donde falta un precio usamos el valor medio de los otros comercios.',
+        l0.pendientes > l0.comparables && (l0.pendientes - l0.comparables === 1
+          ? 'Queda afuera 1 producto sin ningún precio.' : 'Quedan afuera ' + (l0.pendientes - l0.comparables) + ' productos sin ningún precio.'),
+      ].filter(Boolean),
+    };
+
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene);
     const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
     return (
@@ -550,6 +612,7 @@ export default class App extends React.Component {
             comprados={comprados}
             comprarDeNuevo={comprarDeNuevo}
             onOpenAdd={() => self.setState({ addOpen: true })}
+            onConviene={s.comparte && pendientes.some(i => !i.done) ? () => self.compararLista() : null}
           />
         )}
 
@@ -784,6 +847,8 @@ export default class App extends React.Component {
         <ConfirmDialog
           open={!!s.confirmar}
           mensaje={s.confirmar ? s.confirmar.mensaje : ''}
+          textoConfirmar={s.confirmar ? s.confirmar.textoConfirmar : undefined}
+          textoCancelar={s.confirmar ? s.confirmar.textoCancelar : undefined}
           onCancelar={() => self.setState({ confirmar: null })}
           onConfirmar={() => {
             const cb = s.confirmar && s.confirmar.onOk;
@@ -849,6 +914,8 @@ export default class App extends React.Component {
             self.db.altaProducto({ codigo, nombre, marca: s.scanInternet && s.scanInternet.marca, unidad: 'u' }).catch(() => {});
           }}
         />
+
+        <ConvieneSheet open={!!s.conviene} {...conviene} onReintentar={() => self.compararLista()} onClose={onCloseSheets} />
 
         <UbicarSheet
           comercio={s.stores.find(x => x.id === s.ubicarId) || null}
