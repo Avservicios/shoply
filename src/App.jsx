@@ -1,5 +1,6 @@
 import React from 'react';
 import * as db from './db.js';
+import { buscarEnInternet } from './lib/catalogos.js';
 import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta } from './lib/format.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import NuevaPasswordScreen from './components/NuevaPasswordScreen.jsx';
@@ -41,7 +42,7 @@ export default class App extends React.Component {
       budget: null, newCat: '', newStore: '',
       priceId: null, draft: '', compareId: null,
       addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
-      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '',
+      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null,
       catsOpen: false, storesOpen: false, storeSheet: false, storeDraft: '',
       geo: 'idle', geoName: '', geoDetalle: '', geoId: null, geoLat: null, geoLng: null,
       budgetText: null,
@@ -181,16 +182,15 @@ export default class App extends React.Component {
   }
 
   async onScanDecoded(codigo) {
-    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false });
-    try {
-      const p = await this.db.buscarProducto(codigo);
-      if (!this._mounted) return;
-      if (p) this.setState({ scanBuscando: false, scanProducto: p });
-      else this.setState({ scanBuscando: false, scanNoEncontrado: true });
-    } catch (e) {
-      if (!this._mounted) return;
-      this.setState({ scanBuscando: false, scanNoEncontrado: true });
-    }
+    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '' });
+    const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
+    // primero lo ya cargado en Shoply; si no está, los catálogos públicos
+    const p = await this.db.buscarProducto(codigo).catch(() => null);
+    if (!vigente()) return;
+    if (p) { this.setState({ scanBuscando: false, scanProducto: p }); return; }
+    const web = await buscarEnInternet(codigo).catch(() => null);
+    if (!vigente()) return;
+    this.setState({ scanBuscando: false, scanNoEncontrado: true, scanInternet: web, scanNombreManual: web ? web.nombre : '' });
   }
 
   render() {
@@ -697,6 +697,7 @@ export default class App extends React.Component {
           scanBuscando={s.scanBuscando}
           producto={s.scanProducto}
           noEncontrado={s.scanNoEncontrado}
+          fuente={s.scanInternet ? s.scanInternet.fuente : ''}
           nombreManual={s.scanNombreManual}
           onNombreManual={e => self.setState({ scanNombreManual: e.target.value })}
           onDecoded={codigo => self.onScanDecoded(codigo)}
@@ -714,7 +715,7 @@ export default class App extends React.Component {
             const codigo = s.scanCodigo;
             self.setState({ scan: false });
             self.guardar('addItem', { name: nombre, cat, qty: 1, unit: 'u', code: codigo }).then(() => self.refrescar());
-            self.db.altaProducto({ codigo, nombre, unidad: 'u' }).catch(() => {});
+            self.db.altaProducto({ codigo, nombre, marca: s.scanInternet && s.scanInternet.marca, unidad: 'u' }).catch(() => {});
           }}
         />
       </div>

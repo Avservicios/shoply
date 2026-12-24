@@ -20,7 +20,7 @@ function inputStyle(extra) {
 }
 
 export default function ScanSheet({
-  open, scanCodigo, scanBuscando, producto, noEncontrado,
+  open, scanCodigo, scanBuscando, producto, noEncontrado, fuente,
   nombreManual, onNombreManual,
   onDecoded, onRetry, onClose, onAgregarEncontrado, onAgregarManual,
 }) {
@@ -154,10 +154,12 @@ export default function ScanSheet({
           <div style={{ background: '#fff', borderRadius: 20, padding: 18, width: 264, boxShadow: '0 10px 26px rgba(0,0,0,.24)' }}>
             <div style={{ font: "400 10px/1 'IBM Plex Mono',monospace", color: '#a2a9b4' }}>Código {scanCodigo}</div>
             <div style={{ font: '400 11.5px/1.5 Poppins,sans-serif', color: '#8b8079', marginTop: 6 }}>
-              No está en el catálogo compartido todavía. Ponele nombre y lo agregamos para la próxima vez.
+              {fuente
+                ? 'Lo encontramos en ' + fuente + '. Si hace falta, corregí el nombre.'
+                : 'No lo encontramos. Ponele nombre y lo agregamos para la próxima vez.'}
             </div>
             <input
-              value={nombreManual} onChange={onNombreManual} placeholder="Nombre del producto" autoFocus
+              value={nombreManual} onChange={onNombreManual} placeholder="Nombre del producto" autoFocus={!fuente}
               style={inputStyle({ marginTop: 10 })}
             />
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
