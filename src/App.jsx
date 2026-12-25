@@ -25,6 +25,7 @@ import { animar, vibrar } from './lib/animar.js';
 import { Boton, C, texto } from './components/ui.jsx';
 import MapaSheet from './components/sheets/MapaSheet.jsx';
 import { metros, plano } from './lib/locales.js';
+import { RADIOS, comparar, juntarLugares, preciosDeSupermercados } from './lib/conviene.js';
 import ConfirmDialog from './components/sheets/ConfirmDialog.jsx';
 
 const MONEDA = '$';
@@ -37,6 +38,8 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
 const SIN_PRECIOS = { estado: '', filas: [] };
+const RADIO_KEY = 'shoply-distancia-v1';
+const radioGuardado = () => { try { const n = Number(localStorage.getItem(RADIO_KEY)); return RADIOS.includes(n) ? n : 3; } catch (e) { return 3; } };
 const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false };
 
 export default class App extends React.Component {
@@ -70,7 +73,8 @@ export default class App extends React.Component {
       resumen: null, // lo que se muestra al cerrar una compra
       comparte: null, comparteError: '', ubicarId: null,
       cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
-      conviene: null, // { estado, filas, conGps }
+      conviene: null, // { estado, lugares, items, conGps }
+      radio: radioGuardado(),
     };
   }
 
@@ -336,7 +340,8 @@ export default class App extends React.Component {
     if (!(precio > 0)) return;
     const comercio = this.state.store;
     vibrar(12);
-    this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: comercio ? { ...i.prices, [comercio]: precio } : i.prices, priceStore: comercio }));
+    this.patch(it.id, i => ({ unitPrice: precio, done: true, prices: comercio ? { ...i.prices, [comercio]: precio } : i.prices,
+      seen: comercio ? { ...i.seen, [comercio]: { fecha: new Date().toISOString(), unidad: i.unit } } : i.seen, priceStore: comercio }));
     this.guardar('setPrice', { id: it.id, precio, comercio });
     if (!comercio) return; // el precio queda en el producto y pasa al historial al cerrar la compra
     this.guardar('guardarPrecio', { comercio, name: it.name, precio, unit: it.unit });
@@ -387,19 +392,41 @@ export default class App extends React.Component {
   }
 
   async compararLista() {
-    this.setState({ conviene: { estado: 'buscando', filas: [] } });
-    const vigente = () => this._mounted && this.state.conviene;
-    const st = this.state.stores.find(x => x.id === this.state.store);
-    const pos = await this.db.ubicacion().catch(() => null);
+    const ticket = this.pedidoConviene = {};
+    const vigente = () => this._mounted && this.state.conviene && this.pedidoConviene === ticket;
+    const { hogarId, stores, store, comparte } = this.state;
+    const items = this.state.items.filter(i => !i.locked && !i.done);
+    this.setState({ conviene: { estado: 'buscando' } });
+    const st = stores.find(x => x.id === store);
+    const gps = await this.db.ubicacion().catch(() => null);
     if (!vigente()) return;
-    if (!pos && !(st && st.localId)) { this.setState({ conviene: { estado: 'sinUbicacion', filas: [] } }); return; }
-    try {
-      const filas = await this.db.convieneComprar(this.state.hogarId, st ? st.id : null, pos);
-      if (vigente()) this.setState({ conviene: { estado: 'listo', filas: filas || [], conGps: !!pos } });
-    } catch (e) {
-      console.error('[conviene]', e);
-      if (vigente()) this.setState({ conviene: { estado: 'error', filas: [] } });
-    }
+    const pos = gps || (st && st.lat != null ? { lat: Number(st.lat), lng: Number(st.lng) } : null);
+    if (!pos && !(st && st.localId && comparte)) { this.setState({ conviene: { estado: 'sinUbicacion' } }); return; }
+    const codigos = [...new Set(items.filter(i => i.unit === 'u' && /^\d{8,14}$/.test(i.code || '')).map(i => i.code))];
+    const deCasas = async () => {
+      const r = await Promise.all(codigos.map(codigo => this.db.mejoresPrecios(hogarId, codigo, st ? st.id : null, pos).then(filas => ({ codigo, filas: filas || [] }))));
+      return r;
+    };
+    const [supers, casas] = await Promise.allSettled([pos ? preciosDeSupermercados(pos, items) : [], comparte ? deCasas() : []]);
+    if (!vigente()) return;
+    if (supers.reason) console.error('[supermercados]', supers.reason);
+    if (casas.reason) console.error('[conviene]', casas.reason);
+    if (supers.reason && (casas.reason || !comparte || !navigator.onLine)) { this.setState({ conviene: { estado: 'error' } }); return; }
+    const lugares = juntarLugares({ pos, supers: supers.value || [], comunidad: casas.value || [], stores, items });
+    this.setState({ conviene: { estado: 'listo', lugares, items, conGps: !!gps, sinSupers: !!supers.reason, sinCasas: !!casas.reason } });
+  }
+
+  elegirRadio(km) {
+    try { localStorage.setItem(RADIO_KEY, String(km)); } catch (e) {}
+    this.setState({ radio: km });
+  }
+
+  async comprarAca(l) {
+    this.setState(st => ({ conviene: { ...st.conviene, eligiendo: true, error: '' } }));
+    const ok = await this.elegirLocal(l).catch(e => { console.error('[comprar]', e); return false; });
+    if (!this._mounted) return;
+    this.setState(st => (ok ? { conviene: null, tab: 'comprando' }
+      : { conviene: st.conviene && { ...st.conviene, eligiendo: false, error: 'No pudimos elegir ese comercio. Revisá la conexión y probá de nuevo.' } }));
   }
 
   async guardarPrecioEscaneado(nombre, confirmado) {
@@ -453,13 +480,13 @@ export default class App extends React.Component {
     const usar = id => { this.setState({ store: id, mapa: false }); return true; };
     if (l.propio) return usar(l.propio);
     const llamado = n => stores.find(x => plano(x.name) === plano(n));
-    const otro = x => x && x.lat != null && metros(x, l) > 150; // otra sucursal con el mismo nombre
+    const otro = x => x && x.lat != null && (l.lat == null || metros(x, l) > 150); // otra sucursal con el mismo nombre
     const base = l.nombre + (l.calle && otro(llamado(l.nombre)) ? ' ' + l.calle : '');
     let nombre = base, st = llamado(nombre);
     for (let n = 2; otro(st); n++) { nombre = base + ' ' + n; st = llamado(nombre); }
     if ((!st || st.lat == null) && !navigator.onLine) return false;
     const r = !st ? await this.guardar('addStore', { name: nombre, ...pos })
-      : st.lat == null ? await this.guardar('moverStore', { id: st.id, ...pos }) : null;
+      : st.lat == null && l.lat != null ? await this.guardar('moverStore', { id: st.id, ...pos }) : null;
     if (r && (r.rechazado || r.encolado) && !st) return false;
     if (r && !r.encolado) await this.refrescar();
     if (!st) st = this.state.stores.find(x => x.name === nombre);
@@ -755,22 +782,48 @@ export default class App extends React.Component {
       guardado: s.precioGuardado,
     };
 
-    const lugares = s.conviene ? s.conviene.filas : [];
-    const l0 = lugares[0], lAca = lugares.find(l => l.es_aca), contra = lAca && lAca !== l0 ? lAca : lugares[1];
-    const difLista = contra ? contra.estimado - l0.estimado : 0;
+    const cv = s.conviene, listoCv = cv && cv.estado === 'listo';
+    const comp = listoCv ? comparar(cv.lugares, cv.items, s.radio, s.store) : { filas: [], comparables: [], sin: [], dividir: null };
+    const l0 = comp.filas[0], lAca = comp.filas.find(l => l.esAca), contra = lAca && lAca !== l0 ? lAca : comp.filas[1];
+    const difLista = contra && contra.completo ? contra.total - l0.total : 0;
+    // sin GPS la distancia sería desde el comercio elegido, no desde donde está la persona
+    const aDistancia = l => (cv.conGps ? 'A ' + distancia(l.metros) + ' · ' : '');
+    const DE = { super: () => 'Informado por el supermercado', casa: x => 'Visto por una casa ' + haceCuanto(x.visto), propio: x => 'Lo cargaste ' + haceCuanto(x.visto) };
+    const conPrecio = l => it => {
+      const x = l.precios[it.id];
+      return { id: it.id, nombre: it.name, nota: x ? (it.qty === 1 ? '' : cantidad(it.qty) + ' ' + it.unit + ' a ' + fmt(x.p, MONEDA) + ' · ') + DE[x.origen](x) : 'Sin precio en este comercio', total: x ? fmt(x.p * it.qty, MONEDA) : '' };
+    };
+    const nombres = l => l.slice(0, 3).map(i => i.name).join(', ') + (l.length > 3 ? ' y ' + (l.length - 3) + ' más' : '');
     const conviene = {
-      estado: s.conviene ? s.conviene.estado : '',
+      estado: cv ? cv.estado : '',
+      eligiendo: !!(cv && cv.eligiendo),
+      errorElegir: (cv && cv.error) || '',
+      radios: RADIOS.map(km => ({ km, elegido: km === s.radio, onElegir: () => self.elegirRadio(km) })),
       ahorro: Math.round(difLista) > 0 ? 'En ' + l0.nombre + ' gastás unos ' + fmt(difLista, MONEDA) + ' menos que en ' + contra.nombre + '.' : '',
-      filas: lugares.slice(0, 5).map(l => ({
-        id: l.local_id, nombre: l.nombre, total: fmt(l.estimado, MONEDA), mejor: l === l0 && lugares.length > 1,
-        // sin GPS la distancia sería desde el comercio elegido, no desde donde está la persona
-        detalle: (s.conviene.conGps ? 'A ' + distancia(l.metros) + ' · ' : '') + 'precio de ' + l.con_precio + ' de ' + l.comparables,
+      filas: comp.filas.map(l => ({
+        id: l.clave, nombre: l.nombre, calle: l.calle || '', total: fmt(l.total, MONEDA), mejor: l === l0 && comp.filas.length > 1,
+        detalle: aDistancia(l) + (l.con === comp.comparables.length ? 'todos los precios' : l.con + ' de ' + comp.comparables.length + ' precios'),
+        productos: cv.items.map(conPrecio(l)),
+        onComprar: () => self.comprarAca(l),
       })),
-      notas: !l0 ? [] : [
-        lugares.length === 1 && 'Por ahora solo hay precios de este comercio.',
-        lugares.some(l => l.con_precio < l.comparables) && 'Donde falta un precio usamos el valor medio de los otros comercios.',
-        l0.pendientes > l0.comparables && (l0.pendientes - l0.comparables === 1
-          ? 'Queda afuera 1 producto sin ningún precio.' : 'Quedan afuera ' + (l0.pendientes - l0.comparables) + ' productos sin ningún precio.'),
+      dividir: comp.dividir && {
+        titulo: 'En dos comercios ahorrás ' + fmt(comp.dividir.ahorro, MONEDA) + ' más',
+        detalle: l0.nombre + ' y ' + comp.dividir.lugar.nombre + (cv.conGps ? ', a ' + distancia(comp.dividir.lugar.metros) : ''),
+        partes: [
+          { id: 'aca', titulo: 'En ' + l0.nombre, productos: comp.dividir.aca.map(conPrecio(l0)) },
+          { id: 'alla', titulo: 'En ' + comp.dividir.lugar.nombre + (comp.dividir.lugar.calle ? ', ' + comp.dividir.lugar.calle : ''), productos: comp.dividir.alla.map(conPrecio(comp.dividir.lugar)) },
+        ],
+      },
+      vacio: !listoCv ? '' : cv.sinSupers ? 'No pudimos consultar los precios de los supermercados. Probá de nuevo en un rato.'
+        : !cv.lugares.length ? 'No encontramos precios cerca para estos productos. Los supermercados se comparan por código de barras: escaneá los productos al agregarlos.'
+          : 'No hay precios suficientes a esta distancia. Probá con una mayor.',
+      notas: !listoCv ? [] : [
+        comp.filas.length === 1 && 'Por ahora solo hay precios de este comercio.',
+        comp.filas.some(l => l.con < comp.comparables.length) && 'Donde falta un precio usamos el valor medio de los otros comercios.' + (comp.filas.some(l => !l.completo) ? ' Los que tienen menos precios van al final.' : ''),
+        l0 && comp.sin.length > 0 && 'Sin precio cerca: ' + nombres(comp.sin) + '.',
+        l0 && cv.sinCasas && 'No pudimos sumar los precios de otras casas.',
+        l0 && cv.sinSupers && 'No pudimos consultar los precios de los supermercados. Probá de nuevo en un rato.',
+        'Los precios de supermercados son los que informan a Precios Claros y pueden cambiar en la góndola. Para consultarlos enviamos tu zona aproximada y los códigos de barras, sin tus datos.',
       ].filter(Boolean),
     };
 
@@ -795,7 +848,7 @@ export default class App extends React.Component {
             comprados={comprados}
             comprarDeNuevo={comprarDeNuevo}
             onOpenAdd={() => self.setState({ addOpen: true })}
-            onConviene={s.comparte && pendientes.some(i => !i.done) ? () => self.compararLista() : null}
+            onConviene={pendientes.some(i => !i.done) ? () => self.compararLista() : null}
           />
         )}
 
@@ -1103,7 +1156,8 @@ export default class App extends React.Component {
           }}
           onElegir={async (comercio, pos, nombre, local) => {
             const localId = await self.db.vincularLocal(s.hogarId, comercio.id, pos, nombre, local);
-            self.setState(st => ({ ubicarId: null, stores: st.stores.map(x => (x.id === comercio.id ? { ...x, localId } : x)) }),
+            if (comercio.lat == null) self.guardar('moverStore', { id: comercio.id, ...pos });
+            self.setState(st => ({ ubicarId: null, stores: st.stores.map(x => (x.id === comercio.id ? { ...x, localId, ...(x.lat == null && pos) } : x)) }),
               () => { if (self.state.scan && self.state.scanCodigo) self.buscarPrecios(self.state.scanCodigo); });
           }}
           onClose={() => self.setState({ ubicarId: null })}

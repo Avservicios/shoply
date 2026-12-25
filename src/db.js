@@ -100,13 +100,14 @@ export async function cargar(hogarId) {
   // sin esto, una lectura fallida se vería como una casa vacía (y pisaría la copia guardada)
   const falla = [hg, cats, coms, items, compras, precios].find(r => r.error);
   if (falla) throw falla.error;
-  const mapaPrecios = {};
+  const mapaPrecios = {}, vistos = {};
   const archivados = new Set((coms.data || []).filter(x => x.archivado).map(x => x.id));
   const nombreCom = id => ((coms.data || []).find(k => k.id === id) || {}).nombre || '—';
   (precios.data || []).forEach(p => {
     if (archivados.has(p.comercio_id) || !(Number(p.precio_unitario) > 0)) return;
     mapaPrecios[p.nombre] = mapaPrecios[p.nombre] || {};
     mapaPrecios[p.nombre][p.comercio_id] = Number(p.precio_unitario);
+    (vistos[p.nombre] ||= {})[p.comercio_id] = { fecha: p.registrado_en, unidad: p.unidad };
   });
   const estado = {
     hogarId,
@@ -123,7 +124,7 @@ export async function cargar(hogarId) {
       priceStore: x.precio_comercio_id, done: !!x.tildado,
       priceStoreName: x.precio_comercio_id ? nombreCom(x.precio_comercio_id) : null,
       locked: !!x.compra_id, boughtName: compra ? nombreCom(compra.comercio_id) : '—', boughtDate: compra ? compra.fecha : null,
-      code: x.codigo_barras || 'sin código', prices: mapaPrecios[x.nombre] || {},
+      code: x.codigo_barras || 'sin código', prices: mapaPrecios[x.nombre] || {}, seen: vistos[x.nombre] || {},
       };
     }),
     sessions: (compras.data || []).filter(x => x.cerrada_en).map(x => ({
@@ -259,9 +260,6 @@ async function rpc(nombre, params) {
 }
 export const mejoresPrecios = (hogarId, codigo, comercio, pos) => rpc('mejores_precios', {
   p_hogar: hogarId, p_codigo: codigo, p_comercio: comercio, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null,
-});
-export const convieneComprar = (hogarId, comercio, pos) => rpc('conviene_comprar', {
-  p_hogar: hogarId, p_comercio: comercio, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null,
 });
 export const localesCerca = (hogarId, pos) => rpc('locales_cerca', { p_hogar: hogarId, p_lat: pos.lat, p_lng: pos.lng });
 export const vincularLocal = (hogarId, comercio, pos, nombre, local) => rpc('vincular_local', {

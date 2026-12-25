@@ -33,12 +33,12 @@ const titulo = t => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)\S/g
 const CADENAS = { 'supermercados dia': 'DIA', express: 'Carrefour Express', market: 'Carrefour Market', 'hipermercado carrefour': 'Carrefour' };
 
 // Sucursales de las cadenas que informan precios al Estado argentino.
-async function preciosClaros(lat, lng) {
-  const r = await pedir(`https://d3e6htiiul5ek9.cloudfront.net/prod/sucursales?lat=${lat}&lng=${lng}&limit=30`);
+export async function sucursales(lat, lng, desde = 0) {
+  const r = await pedir(`https://d3e6htiiul5ek9.cloudfront.net/prod/sucursales?lat=${lat}&lng=${lng}&limit=30${desde ? '&offset=' + desde : ''}`);
   return r.sucursales.map(s => {
     const marca = limpiar(s.banderaDescripcion), farmacia = /farmacity/i.test(marca);
     return {
-      nombre: CADENAS[plano(marca)] || titulo(limpiar(marca.replace(/\bs\.?\s?a\.?(\s?i\.?\s?c\.?.*)?$/i, ''))),
+      id: s.id, nombre: CADENAS[plano(marca)] || titulo(limpiar(marca.replace(/\bs\.?\s?a\.?(\s?i\.?\s?c\.?.*)?$/i, ''))),
       calle: titulo(limpiar((s.direccion || '').replace(/\(.*|\bNone\b/g, ''))),
       tipo: farmacia ? 'Farmacia' : 'Supermercado', icono: farmacia ? 'cruz' : 'carro', lat: Number(s.lat), lng: Number(s.lng),
     };
@@ -46,7 +46,7 @@ async function preciosClaros(lat, lng) {
 }
 
 // El mismo local puede venir de las dos fuentes, con el nombre escrito distinto.
-const mismo = (a, b) => {
+export const mismo = (a, b) => {
   const d = metros(a, b);
   if (d > 120) return false;
   const x = plano(a.nombre).replace(/^super(mercados?)?\s+/, ''), y = plano(b.nombre).replace(/^super(mercados?)?\s+/, '');
@@ -58,7 +58,7 @@ export async function buscarLocales(pos) {
   const fuentes = await Promise.allSettled([
     openStreetMap(lat, lng, ETIQUETAS, 1),
     openStreetMap(lat, lng, ['&osm_tag=shop:supermarket', '&osm_tag=shop:wholesale'], 1.5), // en zonas densas no entran entre los 50 más cercanos
-    preciosClaros(lat, lng),
+    sucursales(lat, lng),
   ]);
   if (fuentes.every(f => f.status === 'rejected')) throw fuentes[0].reason;
   const lista = [];
