@@ -273,3 +273,20 @@ input::placeholder { color: var(--gris); opacity: 1; }
   .quitado > div { bottom: 12px; }
   .app-shell > .pie { grid-column: 2; grid-row: 4; align-self: end; padding-bottom: 12px !important; }
 }
+
+/* Pantalla de carga: el logo se vuelve casa. Arranca adelantada para que se note aunque cargue rápido. */
+.inicio svg * { transform-box: view-box; }
+.inicio .carro, .inicio .casa { stroke-dasharray: 1; }
+.inicio .casa, .inicio .ventana { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .inicio .carro { animation: inicio-carro 4s ease-in-out -600ms infinite; }
+  .inicio .casa { animation: inicio-casa 4s ease-in-out -600ms infinite; }
+  .inicio .detalle { animation: inicio-detalle 4s ease-in-out -600ms infinite; }
+  .inicio .ventana { animation: inicio-ventana 4s ease-in-out -600ms infinite; }
+  .inicio .papel { animation: inicio-papel 4s cubic-bezier(.5, 0, .2, 1) -600ms infinite; transform-origin: 49px 22.5px; }
+}
+@keyframes inicio-carro { 0%, 22% { stroke-dashoffset: 0; opacity: 1 } 37% { opacity: 1 } 38%, 88% { stroke-dashoffset: 1; opacity: 0 } 89% { opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 1 } }
+@keyframes inicio-casa { 0%, 32% { stroke-dashoffset: 1; opacity: 0 } 33% { opacity: 1 } 50%, 78% { stroke-dashoffset: 0; opacity: 1 } 89% { opacity: 1 } 90%, 100% { stroke-dashoffset: 1; opacity: 0 } }
+@keyframes inicio-detalle { 0%, 22% { opacity: 1 } 30%, 90% { opacity: 0 } 98%, 100% { opacity: 1 } }
+@keyframes inicio-papel { 0%, 22% { transform: none } 46%, 78% { transform: translate(-11px, 26.5px) scale(.68, 1.06) } 96%, 100% { transform: none } }
+@keyframes inicio-ventana { 0%, 52% { opacity: 0 } 58%, 76% { opacity: 1 } 82%, 100% { opacity: 0 } }

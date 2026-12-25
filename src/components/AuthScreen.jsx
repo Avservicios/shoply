@@ -1,3 +1,4 @@
+import Inicio from './Inicio.jsx';
 import ShoplyMark from './ShoplyMark.jsx';
 import { alto, Boton, C, Campo, Nota, texto } from './ui.jsx';
 
@@ -31,13 +32,7 @@ export default function AuthScreen({
   recuperarAbierto, recuperarEnviado, recuperarEmail,
   onRecuperarEmail, onAbrirRecuperar, onEnviarRecuperacion, onVolverLogin,
 }) {
-  if (loading) {
-    return (
-      <main role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.escena, color: '#fff', font: texto(500, 17) }}>
-        Cargando la lista de la casa…
-      </main>
-    );
-  }
+  if (loading) return <Inicio />;
 
   const volver = [{ texto: 'Volver a entrar', onClick: onVolverLogin }];
   if (recuperarAbierto && recuperarEnviado) {
