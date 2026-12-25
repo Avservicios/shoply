@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { iniciarEscaneo, normalizarCodigo } from '../../lib/escaner.js';
-import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Nota, Tirador, deslizar, texto } from '../ui.jsx';
+import { alto, AyudaNombre, Boton, BotonGrande, BotonIcono, C, Campo, Chip, Chips, Nota, Tirador, deslizar, texto } from '../ui.jsx';
 import MejoresPrecios from './MejoresPrecios.jsx';
 import { vibrar } from '../../lib/animar.js';
 import { useArrastre } from '../../lib/arrastre.js';
@@ -21,7 +21,7 @@ function CornerBracket({ side }) {
 
 export default function ScanSheet({
   open, scanCodigo, scanBuscando, producto, noEncontrado, fuente,
-  nombreManual, onNombreManual, comunidad, cats,
+  nombreManual, onNombreManual, onEtiqueta, onBuscar, comunidad, cats,
   onDecoded, onRetry, onClose, onAgregarEncontrado, onAgregarManual,
 }) {
   const videoRef = useRef(null);
@@ -146,7 +146,7 @@ export default function ScanSheet({
           <Tirador />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Nota style={{ flex: 1, lineHeight: 1.35 }}>
-              {producto ? 'Código ' + scanCodigo : fuente ? 'Lo encontramos en ' + fuente + '. Si hace falta, corregí el nombre.' : 'No lo encontramos. Ponele nombre y queda guardado para la próxima.'}
+              {producto ? 'Código ' + scanCodigo : fuente ? 'Lo encontramos en ' + fuente + '. Si hace falta, corregí el nombre.' : 'No lo encontramos. Leé la etiqueta o escribí el nombre, y queda guardado para la próxima.'}
             </Nota>
             <BotonIcono n="cerrar" s={20} lado={44} onClick={onClose} etiqueta="Cerrar" style={{ background: C.fondo }} />
           </div>
@@ -157,7 +157,8 @@ export default function ScanSheet({
             </div>
           ) : (
             <div style={{ marginTop: 8 }}>
-              <Campo value={nombreManual} onChange={onNombreManual} placeholder="Nombre del producto" autoFocus={!fuente} />
+              <Campo value={nombreManual} onChange={onNombreManual} placeholder="Nombre del producto" />
+              {onEtiqueta && <AyudaNombre onEtiqueta={onEtiqueta} onNombre={onBuscar} falta={faltaNombre} />}
               <Nota style={{ fontSize: 14, marginTop: 4 }}>Código {scanCodigo}</Nota>
             </div>
           )}

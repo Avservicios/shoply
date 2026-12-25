@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: '/shoply/', // GitHub Pages sirve la app en /shoply/
+  worker: { format: 'es' },
   plugins: [
     react(),
     VitePWA({
@@ -13,6 +14,7 @@ export default defineConfig({
       workbox: {
         // precachea el shell (JS/CSS/HTML/íconos) para que la app abra sin señal
         globPatterns: ['**/*.{js,css,html,png,svg,json,wasm}'],
+        globIgnores: ['**/ort-wasm*'], // el lector de etiquetas pesa 30 MB: se baja recién al usarlo
       },
     }),
   ],

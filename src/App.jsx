@@ -1,6 +1,7 @@
 import React from 'react';
 import * as db from './db.js';
 import { buscarEnInternet } from './lib/catalogos.js';
+import BuscarSheet from './components/sheets/BuscarSheet.jsx';
 import { sugerirCategoria } from './lib/categorias.js';
 import { fmt, ini, qtyLabel, storeName, priceIn, mesActual, hoyISO, fechaCorta, distancia, haceCuanto, cantidad, otraCantidad } from './lib/format.js';
 import AuthScreen from './components/AuthScreen.jsx';
@@ -41,7 +42,7 @@ const SIN_PRECIOS = { estado: '', filas: [] };
 const INICIO_MS = 1500; // lo que tarda el logo en volverse casa
 const RADIO_KEY = 'shoply-distancia-v1';
 const radioGuardado = () => { try { const n = Number(localStorage.getItem(RADIO_KEY)); return RADIOS.includes(n) ? n : 3; } catch (e) { return 3; } };
-const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false };
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false, busca: null };
 
 export default class App extends React.Component {
   constructor(p) {
@@ -60,7 +61,7 @@ export default class App extends React.Component {
       tab: 'lista', cats: [], stores: [], items: [], store: null, nextId: 9, sessions: [], aviso: null,
       budget: null, newCat: '', newStore: '',
       priceId: null, draft: '', compareId: null,
-      addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u',
+      addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u', addCode: '', addOferta: null, busca: null,
       scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null, scanCat: null,
       storeSheet: false, storeDraft: '',
       mapa: false,
@@ -151,6 +152,7 @@ export default class App extends React.Component {
       s.ajuste && { ajuste: null },
       (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen || s.mapa) && CERRAR_HOJAS,
       s.scan && { scan: false },
+      s.busca && { busca: null },
       s.ubicarId && { ubicarId: null },
       s.confirmar && { confirmar: null },
     ].filter(Boolean);
@@ -1112,7 +1114,16 @@ export default class App extends React.Component {
         <AddItemSheet
           open={s.addOpen}
           name={s.addName}
-          onName={e => self.setState({ addName: e.target.value })}
+          onName={e => {
+            const v = e.target.value;
+            self.setState(v.trim() ? { addName: v } : { addName: v, addCode: '', addOferta: null }); // otro producto: su código no sirve
+          }}
+          onEtiqueta={() => self.setState({ busca: { para: 'agregar', modo: 'etiqueta' } })}
+          onBuscar={() => self.setState({ busca: { para: 'agregar', modo: 'nombre', texto: s.addName.trim() } })}
+          codigo={s.addCode}
+          oferta={s.addOferta}
+          onCodigo={c => self.setState({ addCode: c })}
+          onEscanear={() => self.setState({ busca: { para: 'agregar', modo: 'codigo' } })}
           cats={s.cats.map(c => ({
             name: c.name, color: c.color, initials: ini(c.name),
             elegida: s.addCat === c.id,
@@ -1129,10 +1140,11 @@ export default class App extends React.Component {
           onAdd={() => {
             const n = s.addName.trim(); if (!n) return;
             self.setState(st => ({
-              items: st.items.concat([{ id: 'tmp' + st.nextId, name: n, cat: st.addCat, qty: st.addQty, unit: st.addUnit, unitPrice: null, done: false, code: 'sin código', prices: {} }]),
-              nextId: st.nextId + 1, addOpen: false, addName: '', addQty: 1,
+              items: st.items.concat([{ id: 'tmp' + st.nextId, name: n, cat: st.addCat, qty: st.addQty, unit: st.addUnit, unitPrice: null, done: false, code: s.addCode || 'sin código', prices: {} }]),
+              nextId: st.nextId + 1, addOpen: false, addName: '', addQty: 1, addCode: '', addOferta: null,
             }));
-            self.guardar('addItem', { name: n, cat: s.addCat, qty: s.addQty, unit: s.addUnit }).then(() => self.refrescar());
+            self.guardar('addItem', { name: n, cat: s.addCat, qty: s.addQty, unit: s.addUnit, ...(s.addCode && { code: s.addCode }) }).then(() => self.refrescar());
+            if (s.addCode) self.db.altaProducto({ codigo: s.addCode, nombre: n, marca: s.addOferta && s.addOferta.marca, unidad: s.addUnit }).catch(() => {});
           }}
         />
 
@@ -1149,6 +1161,8 @@ export default class App extends React.Component {
           fuente={s.scanInternet ? s.scanInternet.fuente : ''}
           nombreManual={s.scanNombreManual}
           onNombreManual={e => self.setState({ scanNombreManual: e.target.value })}
+          onEtiqueta={(!s.scanInternet || s.scanInternet.elegido) && (() => self.setState({ busca: { para: 'escaneo', modo: 'etiqueta' } }))}
+          onBuscar={() => self.setState({ busca: { para: 'escaneo', modo: 'nombre', texto: s.scanNombreManual.trim() } })}
           onDecoded={codigo => self.onScanDecoded(codigo)}
           onRetry={() => self.abrirEscaneo()}
           onClose={() => self.setState({ scan: false })}
@@ -1167,6 +1181,16 @@ export default class App extends React.Component {
             self.setState({ scan: false });
             self.guardar('addItem', { name: nombre, cat, qty: 1, unit: 'u', code: codigo }).then(() => self.refrescar());
             self.db.altaProducto({ codigo, nombre, marca: s.scanInternet && s.scanInternet.marca, unidad: 'u' }).catch(() => {});
+          }}
+        />
+
+        <BuscarSheet
+          pedido={s.busca}
+          onClose={() => self.setState({ busca: null })}
+          onCodigo={codigo => self.setState({ busca: null, addCode: codigo })}
+          onElegir={p => {
+            if (s.busca.para === 'escaneo') self.setState({ busca: null, scanNombreManual: p.nombre, scanCat: null, scanInternet: p.fuente ? { ...p, elegido: true } : null });
+            else self.setState({ busca: null, addName: p.nombre, addCode: '', addOferta: p, addCat: sugerirCategoria(p.nombre, p.codigo, s.cats, s.items) });
           }}
         />
 

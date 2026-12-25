@@ -33,6 +33,8 @@ const TRAZOS = {
   codigo: <path d="M4 6v12M8 6v12M11 6v12M15 6v12M20 6v12" />,
   pin: <><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
   mira: <><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></>,
+  camara: <><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
+  lupa: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   borrar: <><path d="M9 5h11v14H9l-6-7z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>,
   tacho: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   hoja: <><path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z" /><path d="M5 19l8-8" /></>,
@@ -91,6 +93,17 @@ export function Campo({ style, etiqueta, ...p }) {
       width: '100%', minWidth: 0, height: alto(46, 7, 54), border: `1px solid ${C.borde}`, borderRadius: 18, padding: '0 16px',
       font: texto(400, 17, 1.2), color: C.texto, background: C.campo, boxShadow: C.hundido, ...style,
     }} />
+  );
+}
+
+// Las dos ayudas para dar con el nombre de un producto.
+export function AyudaNombre({ onEtiqueta, onNombre, falta }) {
+  const boton = { flex: 1, minWidth: 0, minHeight: 46, padding: '4px 8px', gap: 6, borderRadius: 18, background: C.fondo, font: texto(600, 15, 1.2) };
+  return (
+    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      <Boton onClick={onEtiqueta} style={boton}><Icono n="camara" s={20} />Leer etiqueta</Boton>
+      <Boton onClick={onNombre} disabled={falta} style={{ ...boton, ...(falta ? { color: C.gris, boxShadow: C.hundido } : {}) }}><Icono n="lupa" s={20} />Buscar nombre</Boton>
+    </div>
   );
 }
 
