@@ -175,6 +175,7 @@ export default class App extends React.Component {
   };
 
   componentDidUpdate(_, antes) {
+    this.cerrarInicio();
     this.sincronizarHistorial();
     if (antes.tab !== this.state.tab && antes.fase === 'ok' && !this.state.ajuste) this.entrarPantalla(antes.tab);
     else if (this.entrada && antes.ajuste !== this.state.ajuste) this.entrarPantalla(antes.tab);
@@ -197,9 +198,20 @@ export default class App extends React.Component {
   // La carga queda a la vista un mínimo, mientras los datos se traen por detrás: no se suma a lo que tarde la red.
   mostrarInicio() {
     clearTimeout(this.relojInicio);
+    this.minimoCumplido = this.cerrandoInicio = false;
+    this.setState({ inicio: true });
     const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.setState({ inicio: !quieto });
-    if (!quieto) this.relojInicio = setTimeout(() => { this.relojInicio = null; this.setState({ inicio: false }); }, INICIO_MS);
+    this.relojInicio = setTimeout(() => { this.minimoCumplido = true; this.cerrarInicio(); }, quieto ? 0 : INICIO_MS);
+  }
+
+  cerrarInicio() {
+    if (!this.state.inicio || !this.minimoCumplido || this.cerrandoInicio || this.state.fase === 'cargando') return;
+    this.cerrandoInicio = true;
+    const abrir = () => { if (this._mounted) flushSync(() => this.setState({ inicio: false })); };
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (quieto || document.hidden || !document.startViewTransition) { setTimeout(abrir); return; }
+    const t = document.startViewTransition(abrir);
+    [t.ready, t.finished].forEach(p => p.catch(() => {})); // si el navegador la saltea, la app se abre igual
   }
 
   async arrancar() {
@@ -578,7 +590,7 @@ export default class App extends React.Component {
       return (
         <div className="app-shell">
           <AuthScreen
-            loading={s.fase === 'cargando' || s.inicio}
+            loading={s.inicio || s.fase === 'cargando'}
             modoAlta={s.modoAlta}
             email={s.email} pass={s.pass} casa={s.casa} authError={s.authError}
             authTitulo={s.modoAlta ? 'Crear la casa' : 'Entrar a tu casa'}

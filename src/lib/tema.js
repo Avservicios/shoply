@@ -23,8 +23,13 @@ function aplicar() {
   const raiz = document.documentElement;
   raiz.dataset.tema = actual.tema;
   raiz.dataset.modo = oscuro ? 'oscuro' : 'claro';
+  colorBarra();
+}
+
+// Color de la barra de estado del teléfono: el del tema, o uno propio mientras se ve la carga.
+export function colorBarra(color) {
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = BARRA[actual.tema];
+  if (meta) meta.content = color || BARRA[actual.tema];
 }
 sistema.addEventListener('change', () => { actual = { ...actual }; aplicar(); oyentes.forEach(f => f()); });
 aplicar();
