@@ -155,6 +155,7 @@ export default function AjustesScreen({
         </Seccion>
 
         <Seccion {...seccion('stores')} titulo="Comercios" resumen={storesResumen}>
+          {!storesEdit.length && <Nota>Agregá los negocios donde comprás. Vas a poder comparar sus precios y, al cerrar una compra, puntuarlos.</Nota>}
           {storesEdit.map((s, i) => (
             <div key={s.name} style={fila(i)}>
               {s.onResenas ? (
