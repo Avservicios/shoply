@@ -1,7 +1,7 @@
 import { C, texto } from './ui.jsx';
 
 // Pantalla de carga: el carrito del logo se borra, se dibuja la casa y el papelito de la lista queda de puerta.
-// El movimiento está en styles.css (.inicio). Se repite mientras carga y no hace esperar.
+// El movimiento está en styles.css (.inicio). Se repite mientras carga; App la muestra un mínimo (INICIO_MS).
 export default function Inicio() {
   return (
     <main role="status" className="inicio" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16, background: C.escena, color: '#fff', textAlign: 'center' }}>

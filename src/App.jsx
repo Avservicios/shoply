@@ -38,6 +38,7 @@ const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
 
 const SIN_PRECIOS = { estado: '', filas: [] };
+const INICIO_MS = 1500; // lo que tarda el logo en volverse casa
 const RADIO_KEY = 'shoply-distancia-v1';
 const radioGuardado = () => { try { const n = Number(localStorage.getItem(RADIO_KEY)); return RADIOS.includes(n) ? n : 3; } catch (e) { return 3; } };
 const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false };
@@ -54,7 +55,7 @@ export default class App extends React.Component {
     } catch (e) { this.inviteCode = inviteParam || null; }
     if (inviteParam) window.history.replaceState(null, '', window.location.pathname);
     this.state = {
-      fase: 'cargando', email: '', pass: '', casa: '', authError: '', modoAlta: false,
+      fase: 'cargando', inicio: true, email: '', pass: '', casa: '', authError: '', modoAlta: false,
       hogarId: null, sinRed: false, pendientes: 0,
       tab: 'lista', cats: [], stores: [], items: [], store: null, nextId: 9, sessions: [], aviso: null,
       budget: null, newCat: '', newStore: '',
@@ -85,12 +86,13 @@ export default class App extends React.Component {
   // llegue a crear nada, para no terminar con dos canales para el mismo hogar.
   async componentDidMount() {
     this._mounted = true;
+    this.mostrarInicio();
     this.nivelHistorial = (window.history.state && window.history.state.shoply) || 0;
     this.volviendo = false;
     window.addEventListener('popstate', this.alVolver);
     document.addEventListener('visibilitychange', this.alOcultar);
     this.dejarDeEscuchar = escucharNavegacion({
-      libre: () => this.state.fase === 'ok' && this.capas({ ...this.state, tab: 'lista', ajuste: null }).length === 0,
+      libre: () => this.state.fase === 'ok' && !this.state.inicio && this.capas({ ...this.state, tab: 'lista', ajuste: null }).length === 0,
       vecina: lado => {
         if (this.state.ajuste) return lado < 0 ? 'volver' : null; // adentro de un ajuste, a la derecha vuelve
         const t = TAB_DEFS[TAB_DEFS.findIndex(x => x[0] === this.state.tab) + lado];
@@ -132,6 +134,7 @@ export default class App extends React.Component {
     window.removeEventListener('popstate', this.alVolver);
     document.removeEventListener('visibilitychange', this.alOcultar);
     clearTimeout(this.relojQuitado);
+    clearTimeout(this.relojInicio);
     if (this.desuscribir) this.desuscribir();
     if (this.desuscribirAuth) this.desuscribirAuth();
     if (this.onRed) window.removeEventListener('online', this.onRed);
@@ -191,7 +194,16 @@ export default class App extends React.Component {
     try { localStorage.removeItem(INVITE_KEY); } catch (e) {}
   }
 
+  // La carga queda a la vista un mínimo, mientras los datos se traen por detrás: no se suma a lo que tarde la red.
+  mostrarInicio() {
+    clearTimeout(this.relojInicio);
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.setState({ inicio: !quieto });
+    if (!quieto) this.relojInicio = setTimeout(() => { this.relojInicio = null; this.setState({ inicio: false }); }, INICIO_MS);
+  }
+
   async arrancar() {
+    if (!this.state.inicio) this.mostrarInicio();
     this.setState({ fase: 'cargando' });
     let hogarId;
     if (this.inviteCode) {
@@ -562,11 +574,11 @@ export default class App extends React.Component {
       );
     }
 
-    if (s.fase !== 'ok') {
+    if (s.fase !== 'ok' || s.inicio) {
       return (
         <div className="app-shell">
           <AuthScreen
-            loading={s.fase === 'cargando'}
+            loading={s.fase === 'cargando' || s.inicio}
             modoAlta={s.modoAlta}
             email={s.email} pass={s.pass} casa={s.casa} authError={s.authError}
             authTitulo={s.modoAlta ? 'Crear la casa' : 'Entrar a tu casa'}
