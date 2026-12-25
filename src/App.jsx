@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import * as db from './db.js';
 import { buscarEnInternet } from './lib/catalogos.js';
 import BuscarSheet from './components/sheets/BuscarSheet.jsx';
@@ -19,6 +19,7 @@ import AddItemSheet from './components/sheets/AddItemSheet.jsx';
 import ScanSheet from './components/sheets/ScanSheet.jsx';
 import UbicarSheet from './components/sheets/UbicarSheet.jsx';
 import ConvieneSheet from './components/sheets/ConvieneSheet.jsx';
+import ResenaSheet from './components/sheets/ResenaSheet.jsx';
 import CierreSheet from './components/sheets/CierreSheet.jsx';
 import { flushSync } from 'react-dom';
 import { escucharNavegacion } from './lib/navegar.js';
@@ -34,6 +35,8 @@ const INVITE_KEY = 'compras-casa-invitacion-v1';
 const PRESUPUESTO_DEFAULT = 35000;
 const DIAS_COMPRADOS = 30;
 const DESHACER_MS = 6000;
+// Los bocetos de lo que viene van solo en la muestra (npm run muestra); acá quedan afuera al compilar.
+const Futuro = import.meta.env.MODE === 'muestra' ? lazy(() => import('./muestra/Futuro.jsx')) : null;
 const PALETTE = ['#f8a5c2', '#b39ddb', '#4dd0e1', '#ffb74d', '#81c784', '#90a4ae', '#ff8a80'];
 
 const TAB_DEFS = [['lista', 'Lista'], ['comprando', 'Comprando'], ['gasto', 'Gasto'], ['ajustes', 'Ajustes']];
@@ -42,7 +45,14 @@ const SIN_PRECIOS = { estado: '', filas: [] };
 const INICIO_MS = 1500; // lo que tarda el logo en volverse casa
 const RADIO_KEY = 'shoply-distancia-v1';
 const radioGuardado = () => { try { const n = Number(localStorage.getItem(RADIO_KEY)); return RADIOS.includes(n) ? n : 3; } catch (e) { return 3; } };
-const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false, busca: null };
+// "Agregar insumo" siempre abre vacío: lo que se escribió y no se agregó se descarta.
+const INSUMO_NUEVO = {
+  addName: '', addQty: 1, addUnit: 'u', addCode: '', addOferta: null, addMarca: '',
+  addEstado: '', addFuente: '', // de lo escaneado: buscando, hallado o nuevo
+  addAuto: '', // el nombre que trajo un escaneo: otro escaneo lo reemplaza. Lo escrito o elegido por la persona no se pisa
+  addCatElegida: false, cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
+};
+const CERRAR_HOJAS = { priceId: null, compareId: null, addOpen: false, storeSheet: false, conviene: null, resumen: null, mapa: false, busca: null, resena: null };
 
 export default class App extends React.Component {
   constructor(p) {
@@ -61,8 +71,7 @@ export default class App extends React.Component {
       tab: 'lista', cats: [], stores: [], items: [], store: null, nextId: 9, sessions: [], aviso: null,
       budget: null, newCat: '', newStore: '',
       priceId: null, draft: '', compareId: null,
-      addOpen: false, addName: '', addCat: 'fr', addQty: 1, addUnit: 'u', addCode: '', addOferta: null, busca: null,
-      scan: false, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', scanInternet: null, scanCat: null,
+      addOpen: false, addCat: 'fr', ...INSUMO_NUEVO, busca: null, scan: false,
       storeSheet: false, storeDraft: '',
       mapa: false,
       budgetText: null,
@@ -74,7 +83,8 @@ export default class App extends React.Component {
       quitado: null, // { it, lugar }: se puede deshacer unos segundos
       resumen: null, // lo que se muestra al cerrar una compra
       comparte: null, comparteError: '', ubicarId: null,
-      cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
+      puntos: null, puntajes: null, // null: falta correr supabase/resenas_puntos.sql
+      resena: null, // { id, nombre, inicial, estado, puede, publica, resenas }
       conviene: null, // { estado, lugares, items, conGps }
       radio: radioGuardado(),
     };
@@ -150,7 +160,7 @@ export default class App extends React.Component {
     return [
       s.tab !== 'lista' && { tab: 'lista' },
       s.ajuste && { ajuste: null },
-      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen || s.mapa) && CERRAR_HOJAS,
+      (s.priceId || s.compareId || s.addOpen || s.storeSheet || s.conviene || s.resumen || s.mapa || s.resena) && CERRAR_HOJAS,
       s.scan && { scan: false },
       s.busca && { busca: null },
       s.ubicarId && { ubicarId: null },
@@ -233,6 +243,7 @@ export default class App extends React.Component {
     }
     await this.refrescar(hogarId);
     if (!this._mounted) return;
+    this.cargarPuntos();
     this.desuscribir = await this.db.escuchar(hogarId, () => this.refrescar(hogarId));
     if (!this._mounted) { this.desuscribir(); return; }
     await this.sincronizar();
@@ -267,6 +278,36 @@ export default class App extends React.Component {
     const n = await this.db.sincronizar();
     this.setState({ pendientes: this.db.pendientes() });
     if (n > 0 && this.state.hogarId) await this.refrescar(this.state.hogarId);
+  }
+
+  async cargarPuntos() {
+    const hogarId = this.state.hogarId, sin = e => { console.warn('[puntos]', e.message); return null; };
+    const [puntos, puntajes] = await Promise.all([this.db.misPuntos().catch(sin), this.db.puntajes(hogarId).catch(sin)]);
+    if (this._mounted) this.setState(st => ({ puntos: puntos || st.puntos, puntajes: puntajes || st.puntajes }));
+    return puntos;
+  }
+
+  async abrirResenas(id, inicial) {
+    const st = this.state.stores.find(x => x.id === id) || {};
+    this.setState({ resumen: null, resena: { id, inicial, nombre: st.name || '', estado: 'buscando' } });
+    await this.traerResenas(id);
+  }
+
+  async traerResenas(id) {
+    const poner = x => { if (this._mounted) this.setState(st => (st.resena && st.resena.id === id ? { resena: { ...st.resena, ...x } } : null)); };
+    try {
+      const d = await this.db.resenas(this.state.hogarId, id);
+      poner({ estado: 'listo', ...d, resenas: d.resenas.map(r => ({ ...r, cuando: haceCuanto(r.creada_en) })) });
+    } catch (e) { console.error('[resenas]', e); poner({ estado: 'error' }); }
+  }
+
+  // Publicar o borrar la propia: se vuelve a leer lo que quedó guardado.
+  async cambiarResena(f) {
+    const id = this.state.resena.id;
+    await f(id);
+    this.setState(st => ({ resena: st.resena && { ...st.resena, inicial: 0 } }));
+    await this.traerResenas(id);
+    this.cargarPuntos();
   }
 
   async cargarMiembros() {
@@ -343,11 +384,15 @@ export default class App extends React.Component {
         total: fmt(tot, MONEDA), comercio: nombre, cuantos: compradas.length === 1 ? '1 producto' : compradas.length + ' productos',
         excedido: tot > budget, diferencia: tot > budget ? 'por ' + fmt(tot - budget, MONEDA) : fmt(budget - tot, MONEDA) + ' de ' + fmt(budget, MONEDA),
         faltan, proximo: proximo ? proximo.name : '',
+        puntuar: this.state.puntajes && !this.state.puntajes.some(x => x.comercio_id === comercio && x.mio) ? comercio : null,
       },
     }));
     await this.confirmarQuitado(); // lo recién quitado no tiene que entrar en la compra
     const r = await this.guardar('cerrar', { comercio });
-    if (!r || !r.encolado) this.refrescar();
+    if (r && r.encolado) { this.setState(st => ({ resumen: st.resumen && { ...st.resumen, puntuar: null } })); return; } // se puntúa cuando la compra esté guardada
+    this.refrescar();
+    const antes = s.puntos ? s.puntos.total : 0, p = await this.cargarPuntos();
+    if (p && p.total > antes) this.setState(st => ({ resumen: st.resumen && { ...st.resumen, puntos: p.total - antes, puntosTotal: p.total } }));
   }
 
   toggle(it) {
@@ -383,7 +428,7 @@ export default class App extends React.Component {
 
   async buscarPrecios(codigo, pedirUbicacion) {
     if (!this.state.comparte) return;
-    const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
+    const vigente = () => this._mounted && this.state.addOpen && this.state.addCode === codigo;
     this.setState({ cerca: { estado: 'buscando', filas: [] } });
     const st = this.state.stores.find(x => x.id === this.state.store);
     let pos = null;
@@ -456,14 +501,14 @@ export default class App extends React.Component {
   }
 
   async guardarPrecioEscaneado(nombre, confirmado) {
-    const s = this.state, precio = confirmado || parseInt(s.precioAca, 10), codigo = s.scanCodigo;
+    const s = this.state, precio = confirmado || parseInt(s.precioAca, 10), codigo = s.addCode;
     const raro = !confirmado && this.precioRaro(precio);
     const envio = this.compartir(s.store, codigo, precio);
     if (!envio) return;
     this.setState({ precioAca: '', precioGuardado: 'Compartiendo…' });
     if (nombre) this.guardar('guardarPrecio', { comercio: s.store, name: nombre, precio, unit: 'u' });
     const r = await envio;
-    if (!this._mounted || this.state.scanCodigo !== codigo) return;
+    if (!this._mounted || this.state.addCode !== codigo) return;
     this.setState({
       precioGuardado: r.encolado ? 'Precio guardado. Se comparte cuando vuelva la señal.'
         : r.data ? (raro ? 'Gracias. Como es muy distinto a los demás, puede tardar en recomendarse hasta que otra casa lo confirme.' : 'Gracias, ya compartiste el precio.') : 'Este código no se puede comparar entre comercios.',
@@ -537,25 +582,60 @@ export default class App extends React.Component {
     else if (!r || !r.encolado) this.refrescar();
   }
 
-  abrirEscaneo() {
-    this.setState({ scan: true, scanCat: null, scanCodigo: null, scanBuscando: false, scanProducto: null, scanNoEncontrado: false, scanNombreManual: '', cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false });
+  abrirAgregar() {
+    this.setState(st => ({ ...INSUMO_NUEVO, addOpen: true, addCat: (st.cats[0] || {}).id }));
   }
 
   abrirConfirmacion(mensaje, onOk, textos) {
     this.setState({ confirmar: { mensaje, onOk, ...textos } });
   }
 
+  // Nombre puesto por la app (escaneado o elegido de un catálogo), con su categoría sugerida.
+  ponerProducto(nombre, codigo, mas) {
+    this.setState(st => ({
+      addName: nombre, addAuto: nombre, ...mas,
+      ...(!st.addCatElegida && { addCat: sugerirCategoria(nombre, codigo, st.cats, st.items) }),
+    }));
+  }
+
+  // Vale igual si se escaneó desde la barra o desde "Agregar insumo".
   async onScanDecoded(codigo) {
-    this.setState({ scanCodigo: codigo, scanBuscando: true, scanProducto: null, scanNoEncontrado: false, scanInternet: null, scanNombreManual: '', scanCat: null },
-      () => this.buscarPrecios(codigo));
-    const vigente = () => this._mounted && this.state.scan && this.state.scanCodigo === codigo;
+    this.setState(st => {
+      const escrito = st.addOpen && st.addName.trim() && st.addName !== st.addAuto; // lo que la persona ya escribió, queda
+      return {
+        ...(st.addOpen ? {} : { ...INSUMO_NUEVO, addCat: sugerirCategoria('', codigo, st.cats, st.items) }),
+        scan: false, addOpen: true, addCode: codigo, addOferta: null, addMarca: '',
+        addFuente: '', addEstado: 'buscando', ...(!escrito && { addName: '', addAuto: '' }),
+        cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false,
+      };
+    }, () => this.buscarPrecios(codigo));
+    const vigente = () => this._mounted && this.state.addOpen && this.state.addCode === codigo;
     // primero lo ya cargado en Shoply; si no está, los catálogos públicos
     const p = await this.db.buscarProducto(codigo).catch(() => null);
     if (!vigente()) return;
-    if (p) { this.setState({ scanBuscando: false, scanProducto: p }); return; }
-    const web = await buscarEnInternet(codigo).catch(() => null);
+    const x = p || await buscarEnInternet(codigo).catch(() => null);
     if (!vigente()) return;
-    this.setState({ scanBuscando: false, scanNoEncontrado: true, scanInternet: web, scanNombreManual: web ? web.nombre : '' });
+    if (this.state.addName.trim()) { this.setState({ addEstado: '', addMarca: (x && x.marca) || '' }); return; }
+    if (!x) { this.setState({ addEstado: 'nuevo' }); return; }
+    this.ponerProducto(x.nombre, codigo, { addEstado: 'hallado', addFuente: x.fuente || '', addMarca: x.marca || '', ...(['kg', 'L'].includes(x.unidad) && { addUnit: x.unidad }) });
+  }
+
+  usarCodigo(codigo) {
+    this.setState({ addCode: codigo, cerca: SIN_PRECIOS, precioAca: '', precioGuardado: '', precioCambio: false, ...(!codigo && { addEstado: '' }) },
+      () => { if (codigo) this.buscarPrecios(codigo); });
+  }
+
+  agregarInsumo() {
+    const s = this.state, name = s.addName.trim(), code = s.addCode;
+    if (!name) return;
+    if (code && s.precioAca) this.guardarPrecioEscaneado(name);
+    this.setState(st => ({
+      items: st.items.concat([{ id: 'tmp' + st.nextId, name, cat: s.addCat, qty: s.addQty, unit: s.addUnit, unitPrice: null, done: false, code: code || 'sin código', prices: {} }]),
+      nextId: st.nextId + 1, addOpen: false,
+    }));
+    this.guardar('addItem', { name, cat: s.addCat, qty: s.addQty, unit: s.addUnit, ...(code && { code }) }).then(() => this.refrescar());
+    // si ya estaba en la base común, la base ignora el repetido
+    if (code) this.db.altaProducto({ codigo: code, nombre: name, marca: s.addMarca, unidad: s.addUnit }).catch(() => {});
   }
 
   render() {
@@ -780,7 +860,7 @@ export default class App extends React.Component {
     if (aca && !primeras.includes(aca)) primeras[2] = aca;
     const mejor = filasCerca[0] && !filasCerca[0].raro ? filasCerca[0] : null;
     const ahorro = aca && !aca.raro && mejor ? aca.precio - mejor.precio : 0;
-    const nombreEscaneado = s.scanProducto ? s.scanProducto.nombre : (s.scanNombreManual || '').trim();
+    const nombreEscaneado = s.addName.trim();
     const comercioActual = s.stores.find(x => x.id === s.store);
     const comunidad = s.comparte == null ? null : {
       estado: s.comparte ? s.cerca.estado : 'inactiva',
@@ -790,9 +870,9 @@ export default class App extends React.Component {
           + (f.raro ? ' · a confirmar' : f.casas > 1 ? ' · lo vieron ' + f.casas + ' casas' : ''),
       })),
       nota: ahorro > 0 ? 'Son ' + fmt(ahorro, MONEDA) + ' menos que en ' + aca.nombre + '.' : '',
-      onActivar: () => self.setState({ scan: false, tab: 'ajustes', ajuste: 'comunidad' }),
-      onUbicarme: () => self.buscarPrecios(s.scanCodigo, true),
-      onReintentar: () => self.buscarPrecios(s.scanCodigo),
+      onActivar: () => self.setState({ addOpen: false, tab: 'ajustes', ajuste: 'comunidad' }),
+      onUbicarme: () => self.buscarPrecios(s.addCode, true),
+      onReintentar: () => self.buscarPrecios(s.addCode),
       comercio: comercioActual ? comercioActual.name : '',
       ubicado: !!(comercioActual && comercioActual.localId),
       onUbicarComercio: () => self.setState({ ubicarId: s.store }),
@@ -853,12 +933,9 @@ export default class App extends React.Component {
       ].filter(Boolean),
     };
 
-    const nombreEsc = s.scanProducto ? s.scanProducto.nombre : s.scanNombreManual;
-    const catSugerida = sugerirCategoria(nombreEsc, s.scanCodigo, s.cats, s.items);
-    const catEscaneo = s.cats.some(c => c.id === s.scanCat) ? s.scanCat : catSugerida;
-
     if (s.resumen) this.ultimoResumen = s.resumen; // sigue a la vista mientras la ventana baja
-    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.scan || s.ubicarId || s.conviene || s.resumen || s.mapa);
+    const sheetOpen = !!(s.priceId || s.compareId || s.addOpen || s.storeSheet || s.ubicarId || s.conviene || s.resumen || s.mapa || s.resena);
+    if (s.resena) this.ultimaResena = s.resena;
     const onCloseSheets = () => self.setState({ ...CERRAR_HOJAS, scan: false, ubicarId: null });
 
     return (
@@ -873,7 +950,7 @@ export default class App extends React.Component {
             grupos={grupos}
             comprados={comprados}
             comprarDeNuevo={comprarDeNuevo}
-            onOpenAdd={() => self.setState({ addOpen: true })}
+            onOpenAdd={() => self.abrirAgregar()}
             onConviene={pendientes.some(i => !i.done) ? () => self.compararLista() : null}
           />
         )}
@@ -934,6 +1011,8 @@ export default class App extends React.Component {
             comparteError={s.comparteError}
             onParticipar={() => self.participar(!s.comparte)}
             comerciosUbicar={s.stores.map(st => ({ id: st.id, name: st.name, ubicado: !!st.localId, onUbicar: () => self.setState({ ubicarId: st.id }) }))}
+            extra={Futuro && (seccion => <Suspense fallback={null}><Futuro seccion={seccion} puntos={s.puntos ? s.puntos.total : 0} /></Suspense>)}
+            puntos={s.puntos && { total: s.puntos.total, movimientos: s.puntos.movimientos.map(m => ({ puntos: m.puntos, titulo: (m.motivo === 'compra' ? 'Compra en ' : 'Reseña de ') + (m.detalle || 'un comercio'), fecha: haceCuanto(m.creado_en) })) }}
             abierta={s.ajuste}
             onAbrir={id => self.setState({ ajuste: id })}
             catsResumen={s.cats.length + (s.cats.length === 1 ? ' categoría' : ' categorías')}
@@ -958,7 +1037,7 @@ export default class App extends React.Component {
             }}
             storesResumen={s.stores.length + (s.stores.length === 1 ? ' comercio' : ' comercios')}
             storesEdit={s.stores.map(st => ({
-              name: st.name,
+              name: st.name, puntaje: (s.puntajes || []).find(x => x.comercio_id === st.id), onResenas: s.puntajes && (() => self.abrirResenas(st.id)),
               onDelete: () => self.abrirConfirmacion('¿Quitar ' + st.name + '? ' + (s.sessions.some(x => x.store === st.id)
                 ? 'Tus compras ahí se conservan.' : 'Se borran también los precios que cargaste ahí.'), () => self.quitarComercio(st)),
             }))}
@@ -1004,7 +1083,7 @@ export default class App extends React.Component {
                 self.setState({ invitando: false });
               }
             }}
-            onSalir={async () => { await self.confirmarQuitado(); await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null }); }}
+            onSalir={async () => { await self.confirmarQuitado(); await self.db.salir(); if (self.desuscribir) self.desuscribir(); self.setState({ fase: 'login', items: [], cats: [], stores: [], sessions: [], miembros: null, puntos: null, puntajes: null }); }}
           />
         )}
 
@@ -1017,7 +1096,7 @@ export default class App extends React.Component {
             </div>
           </div>
         )}
-        <TabBar tabs={tabs} enCarrito={hechos} onScan={() => { onCloseSheets(); self.abrirEscaneo(); }} />
+        <TabBar tabs={tabs} enCarrito={hechos} onScan={() => self.setState({ ...CERRAR_HOJAS, ubicarId: null, scan: true })} />
 
         <div
           onClick={onCloseSheets}
@@ -1093,8 +1172,21 @@ export default class App extends React.Component {
         <CierreSheet
           open={!!s.resumen}
           datos={s.resumen || self.ultimoResumen}
+          onPuntuar={(id, v) => self.abrirResenas(id, v)}
           onSeguir={onCloseSheets}
           onGasto={() => self.setState({ resumen: null, tab: 'gasto' })}
+          onClose={onCloseSheets}
+        />
+
+        <ResenaSheet
+          open={!!s.resena}
+          comercio={(s.resena || self.ultimaResena || {}).nombre || ''}
+          datos={s.resena || self.ultimaResena}
+          inicial={s.resena ? s.resena.inicial : 0}
+          onEnviar={(puntaje, opinion) => self.cambiarResena(id => self.db.resenar(s.hogarId, id, puntaje, opinion))}
+          onBorrar={() => self.cambiarResena(id => self.db.borrarResena(id))}
+          onDenunciar={r => self.db.denunciarResena(s.hogarId, s.resena.id, r)}
+          onReintentar={() => self.traerResenas(s.resena.id)}
           onClose={onCloseSheets}
         />
 
@@ -1116,18 +1208,21 @@ export default class App extends React.Component {
           name={s.addName}
           onName={e => {
             const v = e.target.value;
-            self.setState(v.trim() ? { addName: v } : { addName: v, addCode: '', addOferta: null }); // otro producto: su código no sirve
+            self.setState({ addName: v, ...(!v.trim() && { addOferta: null }) });
           }}
-          onEtiqueta={() => self.setState({ busca: { para: 'agregar', modo: 'etiqueta' } })}
-          onBuscar={() => self.setState({ busca: { para: 'agregar', modo: 'nombre', texto: s.addName.trim() } })}
+          estado={s.addEstado}
+          fuente={s.addFuente}
+          comunidad={comunidad}
+          onEtiqueta={() => self.setState({ busca: { modo: 'etiqueta' } })}
+          onBuscar={() => self.setState({ busca: { modo: 'nombre', texto: s.addName.trim() } })}
           codigo={s.addCode}
           oferta={s.addOferta}
-          onCodigo={c => self.setState({ addCode: c })}
-          onEscanear={() => self.setState({ busca: { para: 'agregar', modo: 'codigo' } })}
+          onCodigo={c => self.usarCodigo(c)}
+          onEscanear={() => self.setState({ scan: true })}
           cats={s.cats.map(c => ({
             name: c.name, color: c.color, initials: ini(c.name),
             elegida: s.addCat === c.id,
-            onPick: () => self.setState({ addCat: c.id }),
+            onPick: () => self.setState({ addCat: c.id, addCatElegida: true }),
           }))}
           qtyLabel={qtyLabel({ qty: s.addQty, unit: s.addUnit })}
           onQtyUp={() => self.setState(st => ({ addQty: otraCantidad(st.addQty, st.addUnit, 1) }))}
@@ -1137,60 +1232,17 @@ export default class App extends React.Component {
             onPick: () => self.setState(st => ({ addUnit: u, addQty: u === 'u' ? Math.max(1, Math.round(st.addQty)) : st.addQty })),
           }))}
           onClose={onCloseSheets}
-          onAdd={() => {
-            const n = s.addName.trim(); if (!n) return;
-            self.setState(st => ({
-              items: st.items.concat([{ id: 'tmp' + st.nextId, name: n, cat: st.addCat, qty: st.addQty, unit: st.addUnit, unitPrice: null, done: false, code: s.addCode || 'sin código', prices: {} }]),
-              nextId: st.nextId + 1, addOpen: false, addName: '', addQty: 1, addCode: '', addOferta: null,
-            }));
-            self.guardar('addItem', { name: n, cat: s.addCat, qty: s.addQty, unit: s.addUnit, ...(s.addCode && { code: s.addCode }) }).then(() => self.refrescar());
-            if (s.addCode) self.db.altaProducto({ codigo: s.addCode, nombre: n, marca: s.addOferta && s.addOferta.marca, unidad: s.addUnit }).catch(() => {});
-          }}
+          onAdd={() => self.agregarInsumo()}
         />
 
-        <ScanSheet
-          open={s.scan}
-          comunidad={comunidad}
-          cats={[...s.cats].sort((a, b) => (b.id === catSugerida) - (a.id === catSugerida)).map(c => ({
-            name: c.name, elegida: c.id === catEscaneo, onPick: () => self.setState({ scanCat: c.id }),
-          }))}
-          scanCodigo={s.scanCodigo}
-          scanBuscando={s.scanBuscando}
-          producto={s.scanProducto}
-          noEncontrado={s.scanNoEncontrado}
-          fuente={s.scanInternet ? s.scanInternet.fuente : ''}
-          nombreManual={s.scanNombreManual}
-          onNombreManual={e => self.setState({ scanNombreManual: e.target.value })}
-          onEtiqueta={(!s.scanInternet || s.scanInternet.elegido) && (() => self.setState({ busca: { para: 'escaneo', modo: 'etiqueta' } }))}
-          onBuscar={() => self.setState({ busca: { para: 'escaneo', modo: 'nombre', texto: s.scanNombreManual.trim() } })}
-          onDecoded={codigo => self.onScanDecoded(codigo)}
-          onRetry={() => self.abrirEscaneo()}
-          onClose={() => self.setState({ scan: false })}
-          onAgregarEncontrado={() => {
-            const p = s.scanProducto; if (!p) return;
-            const cat = catEscaneo;
-            self.guardarPrecioEscaneado(p.nombre);
-            self.setState({ scan: false });
-            self.guardar('addItem', { name: p.nombre, cat, qty: 1, unit: p.unidad || 'u', code: s.scanCodigo }).then(() => self.refrescar());
-          }}
-          onAgregarManual={() => {
-            const nombre = (s.scanNombreManual || '').trim(); if (!nombre) return;
-            const cat = catEscaneo;
-            const codigo = s.scanCodigo;
-            self.guardarPrecioEscaneado(nombre);
-            self.setState({ scan: false });
-            self.guardar('addItem', { name: nombre, cat, qty: 1, unit: 'u', code: codigo }).then(() => self.refrescar());
-            self.db.altaProducto({ codigo, nombre, marca: s.scanInternet && s.scanInternet.marca, unidad: 'u' }).catch(() => {});
-          }}
-        />
+        <ScanSheet open={s.scan} onDecoded={codigo => self.onScanDecoded(codigo)} onClose={() => self.setState({ scan: false })} />
 
         <BuscarSheet
           pedido={s.busca}
           onClose={() => self.setState({ busca: null })}
-          onCodigo={codigo => self.setState({ busca: null, addCode: codigo })}
           onElegir={p => {
-            if (s.busca.para === 'escaneo') self.setState({ busca: null, scanNombreManual: p.nombre, scanCat: null, scanInternet: p.fuente ? { ...p, elegido: true } : null });
-            else self.setState({ busca: null, addName: p.nombre, addCode: '', addOferta: p, addCat: sugerirCategoria(p.nombre, p.codigo, s.cats, s.items) });
+            // con un código ya escaneado, vale el del envase y no el del catálogo
+            self.ponerProducto(p.nombre, s.addCode || p.codigo, { busca: null, addAuto: '', addOferta: s.addCode ? null : p, addMarca: p.marca || '', addEstado: '', addFuente: '' });
           }}
         />
 
@@ -1206,7 +1258,7 @@ export default class App extends React.Component {
             const localId = await self.db.vincularLocal(s.hogarId, comercio.id, pos, nombre, local);
             if (comercio.lat == null) self.guardar('moverStore', { id: comercio.id, ...pos });
             self.setState(st => ({ ubicarId: null, stores: st.stores.map(x => (x.id === comercio.id ? { ...x, localId, ...(x.lat == null && pos) } : x)) }),
-              () => { if (self.state.scan && self.state.scanCodigo) self.buscarPrecios(self.state.scanCodigo); });
+              () => { if (self.state.addOpen && self.state.addCode) self.buscarPrecios(self.state.addCode); });
           }}
           onClose={() => self.setState({ ubicarId: null })}
         />

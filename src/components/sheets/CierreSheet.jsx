@@ -1,7 +1,7 @@
-import { BotonGrande, C, Hoja, Icono, Nota, alto, texto } from '../ui.jsx';
+import { BotonGrande, C, Estrellas, Hoja, Icono, Nota, alto, texto } from '../ui.jsx';
 
 // Lo que se ve al cerrar una compra: cuánto fue, cómo quedó el presupuesto y qué falta.
-export default function CierreSheet({ open, datos, onSeguir, onGasto, onClose }) {
+export default function CierreSheet({ open, datos, onPuntuar, onSeguir, onGasto, onClose }) {
   const d = datos || {};
   const faltan = d.faltan || [];
   const fila = { display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 0', borderTop: `1px solid ${C.linea}`, font: texto(400, 16) };
@@ -31,6 +31,18 @@ export default function CierreSheet({ open, datos, onSeguir, onGasto, onClose })
           </>
         )}
       </div>
+      {d.puntos > 0 && (
+        <div role="status" className="aparece" style={{ ...fila, alignItems: 'center' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ color: C.acentoTexto }}><Icono n="regalo" s={22} /></span>Ganaste {d.puntos} puntos</span>
+          <span style={{ color: C.gris, flex: 'none' }}>Tenés {d.puntosTotal}</span>
+        </div>
+      )}
+      {onPuntuar && d.puntuar && (
+        <div style={{ ...fila, display: 'block', paddingBottom: 4 }}>
+          <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>¿Cómo te fue en {d.comercio}?</span>
+          <Estrellas valor={0} onElegir={v => onPuntuar(d.puntuar, v)} />
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <BotonGrande secundario onClick={onGasto} style={{ flex: 'none', width: 'auto', padding: '0 16px', font: texto(600, 16, 1.2) }}>Ver gasto</BotonGrande>
         <BotonGrande onClick={onSeguir} style={{ flex: 1, width: 'auto', padding: '0 6px', font: texto(600, 16, 1.2) }}>{faltan.length ? 'Seguir comprando' : 'Listo'}</BotonGrande>

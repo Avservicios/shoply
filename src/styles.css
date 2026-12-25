@@ -183,7 +183,7 @@ button { border: none; background: none; padding: 0; font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 button { transition: transform 160ms ease, opacity 160ms ease; }
 button:active { opacity: .85; transform: scale(.97); }
-button:focus-visible, input:focus-visible, .campo-nombre:has(textarea:focus-visible) { outline: 3px solid var(--acentoTexto); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .campo-nombre:has(textarea:focus-visible) { outline: 3px solid var(--acentoTexto); outline-offset: 2px; }
 input::placeholder { color: var(--gris); opacity: 1; }
 
 @keyframes scanline {

@@ -35,6 +35,8 @@ const TRAZOS = {
   mira: <><circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></>,
   camara: <><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   lupa: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  estrella: <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />,
+  regalo: <><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13" /><path d="M12 7C9 7 7.5 6 7.5 4.5S10.500 2.500 12 7c1.500-4.500 4.500-4 4.500-2.500S15 7 12 7z" /></>,
   borrar: <><path d="M9 5h11v14H9l-6-7z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>,
   tacho: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   hoja: <><path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z" /><path d="M5 19l8-8" /></>,
@@ -44,9 +46,9 @@ const TRAZOS = {
   cruz: <path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z" />,
 };
 
-export function Icono({ n, s = 24, w = 2 }) {
+export function Icono({ n, s = 24, w = 2, lleno }) {
   return (
-    <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill={lleno ? 'currentColor' : 'none'} stroke="currentColor"
       strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" style={{ flex: 'none', display: 'block' }}>
       {TRAZOS[n]}
     </svg>
@@ -96,16 +98,31 @@ export function Campo({ style, etiqueta, ...p }) {
   );
 }
 
-// Las dos ayudas para dar con el nombre de un producto.
-export function AyudaNombre({ onEtiqueta, onNombre, falta }) {
-  const boton = { flex: 1, minWidth: 0, minHeight: 46, padding: '4px 8px', gap: 6, borderRadius: 18, background: C.fondo, font: texto(600, 15, 1.2) };
+// Cinco estrellas para elegir. Se tocan con el dedo o se recorren con las flechas del teclado.
+export function Estrellas({ valor, onElegir }) {
+  const mover = e => {
+    const paso = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    const todas = [...e.currentTarget.children];
+    todas[(todas.indexOf(document.activeElement) + paso + 5) % 5].focus();
+  };
   return (
-    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-      <Boton onClick={onEtiqueta} style={boton}><Icono n="camara" s={20} />Leer etiqueta</Boton>
-      <Boton onClick={onNombre} disabled={falta} style={{ ...boton, ...(falta ? { color: C.gris, boxShadow: C.hundido } : {}) }}><Icono n="lupa" s={20} />Buscar nombre</Boton>
+    <div role="radiogroup" aria-label="Puntuación" onKeyDown={mover} style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 296, marginLeft: -7 }}>
+      {[1, 2, 3, 4, 5].map(n => (
+        <Boton key={n} role="radio" aria-checked={valor === n} tabIndex={n === (valor || 1) ? 0 : -1} onClick={() => onElegir(n)} etiqueta={n === 1 ? '1 estrella' : n + ' estrellas'}
+          style={{ width: 48, height: 48, color: n <= valor ? C.acentoTexto : C.gris }}><Icono n="estrella" s={34} w={1.6} lleno={n <= valor} /></Boton>
+      ))}
     </div>
   );
 }
+export const Puntaje = ({ valor, cuantas }) => (
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, font: texto(600, 15), flex: 'none' }}>
+    <span style={{ color: C.acentoTexto }}><Icono n="estrella" s={18} lleno /></span>
+    {Number(valor).toLocaleString('es-AR', { minimumFractionDigits: cuantas == null ? 0 : 1, maximumFractionDigits: 1 })}
+    {cuantas != null && <span style={{ font: texto(400, 14), color: C.gris }}>{cuantas === 1 ? '1 reseña' : cuantas + ' reseñas'}</span>}
+  </span>
+);
 
 export function Contador({ valor, onMenos, onMas }) {
   return (
@@ -279,6 +296,11 @@ export const Tirador = ({ color = C.borde }) => (
   <div aria-hidden="true" style={{ height: 14, display: 'flex', justifyContent: 'center', alignItems: 'center', touchAction: 'none' }}>
     <span style={{ width: 38, height: 5, borderRadius: 3, background: color, opacity: 0.6 }} />
   </div>
+);
+
+// Oscurece lo que quedó atrás cuando una ventana se abre arriba de otra.
+export const Velo = ({ open, onClick }) => (
+  <div onClick={onClick} style={{ position: 'absolute', inset: 0, zIndex: 58, background: 'rgba(25,29,36,.55)', opacity: open ? 1 : 0, visibility: open ? 'visible' : 'hidden', transition: 'opacity 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms' }} />
 );
 
 export function Hoja({ open, titulo, onClose, children }) {

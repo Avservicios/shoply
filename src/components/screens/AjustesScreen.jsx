@@ -1,5 +1,5 @@
 import { MODOS, TEMAS, cambiarApariencia, useApariencia } from '../../lib/tema.js';
-import { Boton, BotonGrande, BotonIcono, C, Campo, Cuerpo, Seccion, Encabezado, Icono, InsigniaCat, Subtitulo, Tarjeta, Titulo, alto, texto } from '../ui.jsx';
+import { Boton, BotonGrande, BotonIcono, C, Campo, Cuerpo, Seccion, Encabezado, Icono, InsigniaCat, Nota, Puntaje, Subtitulo, Tarjeta, Titulo, alto, texto } from '../ui.jsx';
 
 const fila = i => ({ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, borderTop: i ? `1px solid ${C.linea}` : 'none' });
 
@@ -67,7 +67,7 @@ export default function AjustesScreen({
   budgetInput, onBudgetType, onBudgetBlur, onBudgetUp, onBudgetDown,
   miembrosResumen, onAbrirMiembros, miembros, miembrosError,
   invitando, inviteMsg, onInvitar, onSalir,
-  comparte, comparteError, onParticipar, comerciosUbicar,
+  comparte, comparteError, onParticipar, comerciosUbicar, puntos, extra,
 }) {
   const seccion = (id, alAbrir) => ({
     abierta: abierta === id,
@@ -90,6 +90,34 @@ export default function AjustesScreen({
             <BotonIcono n="mas" lado={48} onClick={onBudgetUp} etiqueta="Subir $ 5.000" style={{ background: C.acentoSuave, color: C.acentoTexto }} />
           </div>
         </Tarjeta>
+
+        {puntos && (
+          <Seccion {...seccion('puntos')} titulo="Mis puntos" resumen={puntos.total + ' puntos'}>
+            <div style={{ font: texto(700, 32, 1.15), letterSpacing: '-0.5px' }}>{puntos.total} puntos</div>
+            <div style={{ margin: '10px 0 4px', padding: '4px 14px', borderRadius: 18, background: C.fondo, boxShadow: C.hundido }}>
+              {[['Cerrar una compra', '10'], ['Cada producto, hasta 20', '1'], ['Primera reseña de un comercio', '5']].map(([que, n], i) => (
+                <div key={que} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '7px 0', borderTop: i ? `1px solid ${C.linea}` : 'none', font: texto(400, 15) }}>
+                  <span>{que}</span><span style={{ fontWeight: 600, flex: 'none' }}>+{n}</span>
+                </div>
+              ))}
+            </div>
+            <Nota style={{ fontSize: 14 }}>Cuentan hasta 3 compras y 3 reseñas por día.</Nota>
+            <div style={{ marginTop: 12 }}>
+              {puntos.movimientos.map((m, i) => (
+                <div key={i} style={fila(i)}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ font: texto(600, 16, 1.25), overflowWrap: 'anywhere' }}>{m.titulo}</div>
+                    <div style={{ font: texto(400, 14, 1.4), color: C.gris }}>{m.fecha}</div>
+                  </div>
+                  <span style={{ font: texto(700, 17), flex: 'none', fontVariantNumeric: 'tabular-nums' }}>+{m.puntos}</span>
+                </div>
+              ))}
+              {!puntos.movimientos.length && <Nota>Todavía no tenés puntos. Cerrá una compra para empezar.</Nota>}
+            </div>
+          </Seccion>
+        )}
+
+        {extra && extra(seccion)}
 
         <Apariencia {...seccion('apariencia')} />
 
@@ -129,8 +157,15 @@ export default function AjustesScreen({
         <Seccion {...seccion('stores')} titulo="Comercios" resumen={storesResumen}>
           {storesEdit.map((s, i) => (
             <div key={s.name} style={fila(i)}>
-              <span style={{ color: C.acentoTexto }}><Icono n="pin" /></span>
-              <div style={{ flex: 1, minWidth: 0, font: texto(600, 16), overflowWrap: 'anywhere' }}>{s.name}</div>
+              {s.onResenas ? (
+                <button type="button" onClick={s.onResenas} aria-label={'Reseñas de ' + s.name} style={{ flex: 1, minWidth: 0, minHeight: 62, padding: '8px 0', textAlign: 'left', cursor: 'pointer', color: C.texto }}>
+                  <span style={{ display: 'block', font: texto(600, 16, 1.25), overflowWrap: 'anywhere' }}>{s.name}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginTop: 2, color: s.puntaje ? C.texto : C.gris }}>
+                    {s.puntaje ? <Puntaje valor={s.puntaje.promedio} cuantas={s.puntaje.cantidad} /> : <span style={{ font: texto(400, 14) }}>Sin reseñas</span>}
+                    <span style={{ transform: 'rotate(-90deg)', color: C.gris }}><Icono n="abajo" s={16} /></span>
+                  </span>
+                </button>
+              ) : <div style={{ flex: 1, minWidth: 0, font: texto(600, 16), overflowWrap: 'anywhere' }}>{s.name}</div>}
               <Quitar que={s.name} onClick={s.onDelete} />
             </div>
           ))}

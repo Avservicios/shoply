@@ -266,6 +266,14 @@ export const vincularLocal = (hogarId, comercio, pos, nombre, local) => rpc('vin
   p_hogar: hogarId, p_comercio: comercio, p_lat: pos.lat, p_lng: pos.lng, p_nombre: nombre, p_local: local,
 });
 
+// ── Reseñas y puntos (supabase/resenas_puntos.sql) ──
+export const misPuntos = () => rpc('mis_puntos');
+export const puntajes = hogarId => rpc('puntajes_comercios', { p_hogar: hogarId });
+export const resenas = (hogarId, comercio) => rpc('resenas_comercio', { p_hogar: hogarId, p_comercio: comercio });
+export const resenar = (hogarId, comercio, puntaje, texto) => rpc('resenar', { p_hogar: hogarId, p_comercio: comercio, p_puntaje: puntaje, p_texto: texto || null });
+export const borrarResena = comercio => rpc('borrar_resena', { p_comercio: comercio });
+export const denunciarResena = (hogarId, comercio, resena) => rpc('denunciar_resena', { p_hogar: hogarId, p_comercio: comercio, p_resena: resena });
+
 // precisa: exige el GPS, para no ubicar un comercio a varias cuadras
 export async function ubicacion(precisa = false, gps = precisa) {
   return new Promise((res, rej) => {

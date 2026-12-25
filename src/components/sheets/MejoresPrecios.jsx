@@ -5,10 +5,10 @@ const linea = { width: '100%', minHeight: 46, padding: '4px 14px', borderRadius:
 // Lo que cargaron las casas que participan, dentro del resultado del lector.
 export default function MejoresPrecios({ estado, filas, nota, onActivar, onUbicarme, onReintentar, comercio, ubicado, onUbicarComercio, precioAca, onPrecioAca, onGuardarPrecio, guardado, confirmar }) {
   if (estado === 'inactiva') {
-    return <Boton onClick={onActivar} style={{ ...linea, marginTop: 10 }}><Icono n="pin" s={22} />Ver los mejores precios cerca</Boton>;
+    return <Boton onClick={onActivar} style={linea}><Icono n="pin" s={22} />Ver los mejores precios cerca</Boton>;
   }
   return (
-    <section aria-label="Mejores precios cerca" style={{ marginTop: 10 }}>
+    <section aria-label="Mejores precios cerca">
       {estado === 'buscando' && <Nota>Buscando precios cerca…</Nota>}
       {estado === 'error' && <Boton onClick={onReintentar} style={linea}>No pudimos traer los precios. Reintentar</Boton>}
       {estado === 'sinUbicacion' && <Boton onClick={onUbicarme} style={linea}><Icono n="pin" s={22} />Buscar precios cerca de mí</Boton>}

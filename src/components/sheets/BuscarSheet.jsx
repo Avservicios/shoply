@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { buscarProductos, nombreLeido } from '../../lib/buscador.js';
-import { iniciarEscaneo } from '../../lib/escaner.js';
 import { cerrarLector, fotoDeArchivo, fotoDeVideo, lectorGuardado, leerEtiqueta } from '../../lib/lector.js';
 import { useArrastre } from '../../lib/arrastre.js';
 import { vibrar } from '../../lib/animar.js';
-import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Icono, Nota, Tirador, deslizar, texto } from '../ui.jsx';
+import { alto, Boton, BotonGrande, BotonIcono, C, Campo, Icono, Nota, Tirador, Velo, deslizar, texto } from '../ui.jsx';
 
 const SUBIDA_MS = 400; // la cámara arranca cuando la ventana ya subió
 const CAMARA = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
@@ -32,8 +31,8 @@ function Fila({ p, primera, onClick }) {
   );
 }
 
-// pedido: { modo: 'etiqueta' | 'nombre' | 'codigo', texto }
-export default function BuscarSheet({ pedido, onClose, onElegir, onCodigo }) {
+// pedido: { modo: 'etiqueta' | 'nombre', texto }
+export default function BuscarSheet({ pedido, onClose, onElegir }) {
   const videoRef = useRef(null), archivoRef = useRef(null), vuelta = useRef(0);
   const ref = useArrastre(onClose);
   const [paso, setPaso] = useState('camara'); // camara | leyendo | buscando | lista
@@ -84,10 +83,7 @@ export default function BuscarSheet({ pedido, onClose, onElegir, onCodigo }) {
     setViva(false);
     setFalla('');
     const espera = setTimeout(() => {
-      const abrir = modo === 'codigo'
-        ? iniciarEscaneo(videoRef.current, c => { if (activo) { activo = false; vibrar(35); onCodigo(c); } })
-        : abrirCamara(videoRef.current);
-      abrir.then(x => { sesion = x; if (!activo) x.detener(); })
+      abrirCamara(videoRef.current).then(x => { sesion = x; if (!activo) x.detener(); })
         .catch(() => { if (activo) setFalla('No pudimos usar la cámara. Revisá el permiso.'); });
     }, SUBIDA_MS);
     return () => { activo = false; clearTimeout(espera); if (sesion) sesion.detener(); };
@@ -122,7 +118,7 @@ export default function BuscarSheet({ pedido, onClose, onElegir, onCodigo }) {
     setPaso('lista');
   };
 
-  const titulo = modo === 'codigo' ? 'Escanear código' : modo === 'nombre' ? 'Buscar producto' : 'Leer etiqueta';
+  const titulo = modo === 'nombre' ? 'Buscar producto' : 'Leer etiqueta';
   const lados = 'max(16px, env(safe-area-inset-right, 0px))';
   const abajo = `calc(env(safe-area-inset-bottom, 0px) + ${alto(10, 1.8, 16)})`;
   const vidrio = { background: 'rgba(20,25,32,.62)', color: '#fff', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' };
@@ -131,7 +127,7 @@ export default function BuscarSheet({ pedido, onClose, onElegir, onCodigo }) {
 
   return (
     <>
-    <div onClick={onClose} style={{ position: 'absolute', inset: 0, zIndex: 58, background: 'rgba(25,29,36,.55)', opacity: open ? 1 : 0, visibility: open ? 'visible' : 'hidden', transition: 'opacity 420ms cubic-bezier(0.32, 0.72, 0, 1), visibility 420ms' }} />
+    <Velo open={open} onClick={onClose} />
     <div ref={ref} role="dialog" aria-modal="true" aria-label={titulo} style={{
       position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 60, maxHeight: '94%', overflowX: 'hidden', overflowY: camara ? 'hidden' : 'auto', overscrollBehavior: 'contain',
       height: camara ? 'max(56dvh, 280px)' : 'auto', borderRadius: '28px 28px 0 0', boxShadow: '0 -10px 34px rgba(20,25,32,.32)',
@@ -143,7 +139,7 @@ export default function BuscarSheet({ pedido, onClose, onElegir, onCodigo }) {
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: viva && !falla ? 1 : 0, transition: 'opacity 350ms ease' }} />
           <div style={{ position: 'absolute', left: 0, right: 0, top: 0 }}><Tirador color="#fff" /></div>
           <div style={{ position: 'absolute', left: 'max(16px, env(safe-area-inset-left, 0px))', right: 72, top: 22, font: texto(600, 16), textShadow: '0 1px 4px rgba(0,0,0,.7)' }}>
-            {falla ? '' : !viva ? 'Abriendo la cámara…' : modo === 'codigo' ? 'Apuntá al código de barras' : 'Encuadrá la marca y el nombre'}
+            {falla ? '' : !viva ? 'Abriendo la cámara…' : 'Encuadrá la marca y el nombre'}
           </div>
           <BotonIcono n="cerrar" s={20} lado={44} onClick={onClose} etiqueta="Cerrar" style={{ ...vidrio, position: 'absolute', right: lados, top: 14 }} />
           {falla && <div role="alert" style={{ position: 'absolute', inset: '64px 24px 130px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', font: texto(500, 16, 1.4) }}>{falla}</div>}

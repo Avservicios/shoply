@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import MejoresPrecios from './MejoresPrecios.jsx';
 import { alto, Boton, BotonConDato, BotonIcono, C, Contador, Hoja, Icono, InsigniaCat, texto } from '../ui.jsx';
 
 const SEPARA = alto(8, 1.4, 12);
@@ -7,7 +8,7 @@ const JUSTO = 'clamp(13px, 3.9vw, 15px)'; // que el código y sus dos acciones e
 const accion = { height: 44, minWidth: 44, padding: '0 clamp(2px, calc(5vw - 14px), 8px)', borderRadius: 14, flex: 'none', font: texto(600, 15), fontSize: JUSTO };
 
 // Crece hasta mostrar el nombre entero: los de los catálogos son largos.
-function Nombre({ value, onChange, onEnter }) {
+function Nombre({ value, onChange, onEnter, placeholder }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -17,39 +18,48 @@ function Nombre({ value, onChange, onEnter }) {
     return () => window.removeEventListener('resize', ajustar);
   }, [value]);
   return (
-    <textarea ref={ref} rows={1} value={value} onChange={onChange} placeholder="Nombre del insumo" aria-label="Nombre del insumo" enterKeyHint="done"
+    <textarea ref={ref} rows={1} value={value} onChange={onChange} placeholder={placeholder} aria-label="Nombre del insumo" enterKeyHint="done"
       onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }}
       style={{ flex: 1, minWidth: 0, display: 'block', resize: 'none', overflow: 'hidden', border: 0, margin: 0, padding: '12px 0', background: 'transparent', color: C.texto, font: texto(400, 17, 1.3), outline: 'none' }} />
   );
 }
 
+// El margen de abajo de la ventana, que el botón fijo también tapa.
+const ABAJO = `calc(env(safe-area-inset-bottom, 0px) + ${alto(10, 2, 18)})`;
+
 export default function AddItemSheet({
-  open, name, onName, onEtiqueta, onBuscar, codigo, oferta, onCodigo, onEscanear, cats, qtyLabel, onQtyUp, onQtyDown, units, onClose, onAdd,
+  open, name, onName, estado, fuente, comunidad, onEtiqueta, onBuscar, codigo, oferta, onCodigo, onEscanear, cats, qtyLabel, onQtyUp, onQtyDown, units, onClose, onAdd,
 }) {
   const falta = !name.trim();
+  const buscando = estado === 'buscando';
+  const nota = estado === 'nuevo' ? 'No lo encontramos. Escribí el nombre o leé la etiqueta.'
+    : estado === 'hallado' && fuente ? 'Encontrado en ' + fuente + '. Si hace falta, corregilo.' : '';
   const propuesto = !codigo && oferta && oferta.codigo;
   return (
     <Hoja open={open} titulo="Agregar insumo" onClose={onClose}>
-      <form onSubmit={e => { e.preventDefault(); onAdd(); }} style={{ display: 'flex', flexDirection: 'column', gap: SEPARA }}>
+      {/* no es un form: los precios de abajo traen el suyo y no pueden ir uno dentro de otro */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: SEPARA }}>
+        <div>
         <div className="campo-nombre" style={recuadro}>
-          <Nombre value={name} onChange={onName} onEnter={onAdd} />
+          <Nombre value={name} onChange={onName} onEnter={onAdd} placeholder={buscando ? 'Buscando el producto…' : 'Nombre del insumo'} />
           <BotonIcono n="lupa" s={22} lado={44} onClick={onBuscar} disabled={falta} etiqueta="Buscar nombre" style={{ color: falta ? C.gris : C.texto }} />
           <BotonIcono n="camara" s={24} lado={44} onClick={onEtiqueta} etiqueta="Leer etiqueta" style={{ color: C.acentoTexto }} />
         </div>
+        {nota && <div role="status" style={{ font: texto(400, 14, 1.35), color: C.gris, padding: '4px 14px 0' }}>{nota}</div>}
+        </div>
 
-        <div role="status" style={{ ...recuadro, gap: 4 }}>
+        <div role="status" style={{ ...recuadro, gap: 4, paddingRight: 'clamp(2px, calc(5vw - 14px), 6px)' }}>
           <span style={{ color: codigo ? C.acentoTexto : C.gris, marginRight: 4 }}><Icono n={codigo ? 'ok' : 'codigo'} s={20} /></span>
           <span style={{ flex: 1, minWidth: 0, font: texto(400, codigo || propuesto ? 12 : 15, 1.25), color: C.gris }}>
             {codigo ? 'Agregado' : propuesto ? 'Encontrado' : 'Código de barras'}
             {(codigo || propuesto) && <span style={{ display: 'block', font: texto(600, 15, 1.25), fontSize: JUSTO, color: C.texto }}>{codigo || propuesto}</span>}
           </span>
-          {codigo ? <Boton onClick={() => onCodigo('')} etiqueta="Quitar el código" style={accion}>Quitar</Boton> : (
-            <>
-              <Boton onClick={onEscanear} etiqueta="Escanear el código del envase" style={{ ...accion, color: propuesto ? C.texto : C.acentoTexto }}>Escanear</Boton>
-              {propuesto && <Boton onClick={() => onCodigo(propuesto)} etiqueta="Agregar el código" style={{ ...accion, color: C.acentoTexto }}>Agregar</Boton>}
-            </>
-          )}
+          <Boton onClick={onEscanear} etiqueta={codigo ? 'Cambiar el código: escanear otro' : 'Escanear el código del envase'} style={{ ...accion, color: propuesto ? C.texto : C.acentoTexto }}>{codigo ? 'Cambiar' : 'Escanear'}</Boton>
+          {propuesto && <Boton onClick={() => onCodigo(propuesto)} etiqueta="Agregar el código" style={{ ...accion, color: C.acentoTexto }}>Agregar</Boton>}
+          {codigo && <Boton onClick={() => onCodigo('')} etiqueta="Quitar el código" style={accion}>Quitar</Boton>}
         </div>
+
+        {codigo && comunidad && <MejoresPrecios {...comunidad} />}
 
         <div role="group" aria-label="Categoría" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(60px, 1fr))', gap: 4 }}>
           {cats.map(c => (
@@ -74,8 +84,11 @@ export default function AddItemSheet({
           </div>
         </div>
 
-        <BotonConDato falta={falta && 'Poné el nombre'} onClick={onAdd}>Agregar a la lista</BotonConDato>
-      </form>
+        {/* si no entra todo, el botón queda a la vista y lo demás se desliza por debajo */}
+        <div style={{ position: 'sticky', bottom: `calc(-1 * ${ABAJO})`, zIndex: 1, background: C.tarjeta, paddingTop: 6, marginTop: -6, paddingBottom: ABAJO, marginBottom: `calc(-1 * ${ABAJO})` }}>
+          <BotonConDato falta={falta && (buscando ? 'Buscando…' : 'Poné el nombre')} onClick={onAdd}>Agregar a la lista</BotonConDato>
+        </div>
+      </div>
     </Hoja>
   );
 }
