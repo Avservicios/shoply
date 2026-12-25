@@ -109,7 +109,7 @@ export function AyudaNombre({ onEtiqueta, onNombre, falta }) {
 
 export function Contador({ valor, onMenos, onMas }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', background: C.fondo, borderRadius: 26, padding: 2, boxShadow: C.hundido }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: C.fondo, borderRadius: 26, padding: 2, boxShadow: C.hundido }}>
       <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta="Menos cantidad" />
       <div style={{ font: texto(600, 18), minWidth: 56, padding: '0 8px', textAlign: 'center' }}>{valor}</div>
       <BotonIcono n="mas" s={22} onClick={onMas} etiqueta="Más cantidad" style={{ background: C.acento, color: C.sobreAcento }} />
