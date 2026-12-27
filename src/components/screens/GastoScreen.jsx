@@ -1,4 +1,5 @@
 import { Barra, C, Cuerpo, Encabezado, InsigniaCat, Subtitulo, Tarjeta, Titulo, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 function Compras({ titulo, filas, vacio }) {
   if (!filas.length && !vacio) return null;
@@ -26,7 +27,7 @@ export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurs
     <>
       <Encabezado>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0 12px' }}>
-          <Titulo>Gasto de la casa</Titulo>
+          <Titulo>{tr('Gasto de la casa')}</Titulo>
           <span style={{ font: texto(400, 15), color: C.sobreCabSuave }}>{mes}</span>
         </div>
         <div style={{ font: texto(700, 36, 1.2), letterSpacing: '-1px' }}>{totalMesLabel}</div>
@@ -35,7 +36,7 @@ export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurs
       <Cuerpo>
         {tiles.length > 0 && (
           <section style={{ flex: 'none' }}>
-            <Subtitulo style={{ margin: '0 4px 6px' }}><span style={{ flex: 1 }}>Hoy por categoría</span><span>{compraCurso}</span></Subtitulo>
+            <Subtitulo style={{ margin: '0 4px 6px' }}><span style={{ flex: 1 }}>{tr('Hoy por categoría')}</span><span>{compraCurso}</span></Subtitulo>
             <Tarjeta style={{ padding: '10px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               {tiles.map((t, i) => (
                 <div key={t.name} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -49,8 +50,8 @@ export default function GastoScreen({ mes, totalMesLabel, ahorroNota, compraCurs
             </Tarjeta>
           </section>
         )}
-        <Compras titulo="Compras de hoy" filas={sesiones} />
-        <Compras titulo="Compras anteriores" filas={historial} vacio="Cuando cierres compras, las vas a ver acá." />
+        <Compras titulo={tr('Compras de hoy')} filas={sesiones} />
+        <Compras titulo={tr('Compras anteriores')} filas={historial} vacio={tr('Cuando cierres compras, las vas a ver acá.')} />
       </Cuerpo>
     </>
   );

@@ -178,14 +178,16 @@ create policy "renglones del hogar" on compra_items
 -- ─────────────── Cerrar compra en una transacción ───────────────
 -- Congela los ítems tildados con precio, crea la compra del comercio,
 -- guarda los precios en el historial y libera el resto para el próximo comercio.
-create or replace function cerrar_compra(p_hogar uuid, p_comercio uuid)
+-- p_fecha: el día en el celular al cerrarla. El servidor está en otro huso y puede ir un día adelante.
+create or replace function cerrar_compra(p_hogar uuid, p_comercio uuid, p_fecha date default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_compra uuid; v_total numeric;
 begin
   if not es_miembro(p_hogar) then raise exception 'sin permiso'; end if;
 
-  insert into compras (hogar_id, comercio_id, cerrada_en, cerrada_por)
-  values (p_hogar, p_comercio, now(), auth.uid())
+  insert into compras (hogar_id, comercio_id, fecha, cerrada_en, cerrada_por)
+  values (p_hogar, p_comercio, case when p_fecha between current_date - 60 and current_date + 1 then p_fecha
+    else (now() at time zone 'America/Argentina/Buenos_Aires')::date end, now(), auth.uid())
   returning id into v_compra;
 
   insert into compra_items (compra_id, producto_id, categoria_id, nombre, cantidad, unidad, precio_unitario)
@@ -293,9 +295,9 @@ grant select, update on hogares to authenticated;
 grant select on hogar_miembros, invitaciones, v_ultimo_precio, v_gasto_mensual to authenticated;
 grant select, insert on productos to authenticated;
 
-revoke execute on function es_miembro(uuid), cerrar_compra(uuid, uuid), crear_hogar(text),
+revoke execute on function es_miembro(uuid), cerrar_compra(uuid, uuid, date), crear_hogar(text),
   crear_invitacion(uuid), aceptar_invitacion(text) from public, anon;
-grant execute on function es_miembro(uuid), cerrar_compra(uuid, uuid), crear_hogar(text),
+grant execute on function es_miembro(uuid), cerrar_compra(uuid, uuid, date), crear_hogar(text),
   crear_invitacion(uuid), aceptar_invitacion(text) to authenticated;
 
 -- ─────────────── Miembros de la casa (Ajustes) ───────────────

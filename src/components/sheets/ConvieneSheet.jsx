@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Boton, BotonGrande, C, Chip, Hoja, Icono, Nota, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 function Producto({ p }) {
   return (
@@ -28,7 +29,7 @@ function Lugar({ f, primero, abierto, onAbrir, eligiendo, onComprar }) {
         <div style={{ padding: '6px 14px 14px', background: C.tarjeta }}>
           {f.calle && <div style={{ font: texto(400, 14, 1.35), color: C.gris, padding: '2px 0 4px' }}>{f.calle}</div>}
           <ul style={{ listStyle: 'none', margin: '0 0 10px', padding: 0 }}>{f.productos.map(p => <Producto key={p.id} p={p} />)}</ul>
-          <BotonGrande onClick={onComprar} disabled={eligiendo}>{eligiendo ? 'Un momento…' : 'Comprar acá'}</BotonGrande>
+          <BotonGrande onClick={onComprar} disabled={eligiendo}>{eligiendo ? tr('Un momento…') : tr('Comprar acá')}</BotonGrande>
         </div>
       )}
     </li>
@@ -41,23 +42,23 @@ export default function ConvieneSheet({ open, estado, radios, filas, ahorro, div
   const [verDos, setVerDos] = useState(false);
   useEffect(() => { if (open) { setAbierto(null); setVerDos(false); } }, [open]);
   return (
-    <Hoja open={open} titulo="¿Dónde conviene comprar?" onClose={onClose}>
-      {estado === 'buscando' && <div role="status" style={{ font: texto(500, 16, 1.4), padding: '10px 0 16px' }}>Comparando tu lista cerca de vos…</div>}
+    <Hoja open={open} titulo={tr('¿Dónde conviene comprar?')} onClose={onClose}>
+      {estado === 'buscando' && <div role="status" style={{ font: texto(500, 16, 1.4), padding: '10px 0 16px' }}>{tr('Comparando tu lista cerca de vos…')}</div>}
       {(estado === 'error' || estado === 'sinUbicacion') && (
         <>
           <Nota style={{ marginBottom: 12 }}>
-            {estado === 'error' ? 'No pudimos comparar los precios. Revisá la conexión y probá de nuevo.' : 'Necesitamos tu ubicación para buscar comercios cerca. Se usa solo para esta búsqueda y no se guarda.'}
+            {estado === 'error' ? tr('No pudimos comparar los precios. Revisá la conexión y probá de nuevo.') : tr('Necesitamos tu ubicación para buscar comercios cerca. Se usa solo para esta búsqueda y no se guarda.')}
           </Nota>
-          <BotonGrande onClick={onReintentar}>{estado === 'error' ? 'Reintentar' : 'Usar mi ubicación'}</BotonGrande>
+          <BotonGrande onClick={onReintentar}>{estado === 'error' ? tr('Reintentar') : tr('Usar mi ubicación')}</BotonGrande>
         </>
       )}
       {estado === 'listo' && (
         <>
-          <div role="group" aria-label="Distancia máxima" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-            <span style={{ font: texto(500, 15, 1.2), color: C.gris, marginRight: 2 }}>Hasta</span>
+          <div role="group" aria-label={tr('Distancia máxima')} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+            <span style={{ font: texto(500, 15, 1.2), color: C.gris, marginRight: 2 }}>{tr('Hasta')}</span>
             {radios.map(r => (
               <Chip key={r.km} activo={r.elegido} aria-pressed={r.elegido} onClick={() => { setAbierto(null); setVerDos(false); r.onElegir(); }}
-                style={{ flex: 1, padding: '4px 2px', whiteSpace: 'nowrap', ...(r.elegido ? {} : { background: C.fondo }) }}>{r.km} km</Chip>
+                style={{ flex: 1, padding: '4px 2px', whiteSpace: 'nowrap', ...(r.elegido ? {} : { background: C.fondo }) }}>{tr('{0} km', r.km)}</Chip>
             ))}
           </div>
           {!filas.length && <Nota style={{ paddingBottom: 8 }}>{vacio}</Nota>}

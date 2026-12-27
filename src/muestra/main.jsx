@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { camaraDeMentira } from './lectores.js';
+import { prepararIdioma } from '../lib/idioma.js';
 import '../styles.css';
 
 // La página de la muestra no puede tocar el historial del navegador ni la cámara: se imitan.
@@ -11,4 +12,4 @@ try {
 } catch (e) {}
 try { Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => camaraDeMentira() } }); } catch (e) {}
 
-import('../App.jsx').then(({ default: App }) => ReactDOM.createRoot(document.getElementById('root')).render(<App />));
+prepararIdioma().then(() => import('../App.jsx')).then(({ default: App }) => ReactDOM.createRoot(document.getElementById('root')).render(<App />));

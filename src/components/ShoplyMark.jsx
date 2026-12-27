@@ -1,3 +1,4 @@
+import { tr } from '../lib/idioma.js';
 export default function ShoplyMark({ height = 44 }) {
   const width = height * (300 / 76);
   return (
@@ -9,7 +10,7 @@ export default function ShoplyMark({ height = 44 }) {
       <path d="M40 30V17.5a2.5 2.5 0 0 1 2.5-2.5H56a2.5 2.5 0 0 1 2.5 2.5V30" fill="#fff" stroke="#f97a5a" strokeWidth="3.2" strokeLinejoin="round" />
       <path d="M45 21h9M45 26h6" stroke="#f97a5a" strokeWidth="3" strokeLinecap="round" />
       <text x="92" y="42" fontFamily="Poppins, system-ui, sans-serif" fontSize="34" fontWeight="800" letterSpacing="-0.7" fill="var(--texto)">Shoply</text>
-      <text x="92" y="58" fontFamily="Poppins, system-ui, sans-serif" fontSize="9" fontWeight="500" letterSpacing="2" fill="var(--gris)">LA LISTA VA CON VOS</text>
+      <text x="92" y="58" fontFamily="Poppins, system-ui, sans-serif" fontSize="9" fontWeight="500" letterSpacing="2" fill="var(--gris)">{tr('LA LISTA VA CON VOS')}</text>
     </svg>
   );
 }

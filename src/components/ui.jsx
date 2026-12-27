@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useDeslizar, useReacomodo } from '../lib/animar.js';
 import { useArrastre } from '../lib/arrastre.js';
 import { fmt } from '../lib/format.js';
+import { aMonto, numero, tr } from '../lib/idioma.js';
 
 // Cada color es una variable de styles.css, así cambia con el tema y el modo.
 export const C = Object.fromEntries([
@@ -37,6 +38,10 @@ const TRAZOS = {
   lupa: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   estrella: <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />,
   regalo: <><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13" /><path d="M12 7C9 7 7.5 6 7.5 4.5S10.500 2.500 12 7c1.500-4.500 4.500-4 4.500-2.500S15 7 12 7z" /></>,
+  reloj: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.500v5l3.200 2" /></>,
+  telefono: <path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1.500 1.500 0 0 1-1.500 1.500C10.500 20.500 3.500 13.500 3.500 5.500A1.500 1.500 0 0 1 5 4z" />,
+  campana: <><path d="M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7" /><path d="M10 20.500h4" /></>,
+  moto: <><circle cx="6" cy="17" r="2.700" /><circle cx="18" cy="17" r="2.700" /><path d="M8.700 17h5l2-6h-3M15 7h2l1.300 7.300M4 11h5l2 3" /></>,
   borrar: <><path d="M9 5h11v14H9l-6-7z" /><path d="M12 9.5l5 5M17 9.5l-5 5" /></>,
   tacho: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   hoja: <><path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z" /><path d="M5 19l8-8" /></>,
@@ -108,9 +113,9 @@ export function Estrellas({ valor, onElegir }) {
     todas[(todas.indexOf(document.activeElement) + paso + 5) % 5].focus();
   };
   return (
-    <div role="radiogroup" aria-label="Puntuación" onKeyDown={mover} style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 296, marginLeft: -7 }}>
+    <div role="radiogroup" aria-label={tr('Puntuación')} onKeyDown={mover} style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 296, marginLeft: -7 }}>
       {[1, 2, 3, 4, 5].map(n => (
-        <Boton key={n} role="radio" aria-checked={valor === n} tabIndex={n === (valor || 1) ? 0 : -1} onClick={() => onElegir(n)} etiqueta={n === 1 ? '1 estrella' : n + ' estrellas'}
+        <Boton key={n} role="radio" aria-checked={valor === n} tabIndex={n === (valor || 1) ? 0 : -1} onClick={() => onElegir(n)} etiqueta={n === 1 ? tr('1 estrella') : tr('{0} estrellas', n)}
           style={{ width: 48, height: 48, color: n <= valor ? C.acentoTexto : C.gris }}><Icono n="estrella" s={34} w={1.6} lleno={n <= valor} /></Boton>
       ))}
     </div>
@@ -119,17 +124,17 @@ export function Estrellas({ valor, onElegir }) {
 export const Puntaje = ({ valor, cuantas }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, font: texto(600, 15), flex: 'none' }}>
     <span style={{ color: C.acentoTexto }}><Icono n="estrella" s={18} lleno /></span>
-    {Number(valor).toLocaleString('es-AR', { minimumFractionDigits: cuantas == null ? 0 : 1, maximumFractionDigits: 1 })}
-    {cuantas != null && <span style={{ font: texto(400, 14), color: C.gris }}>{cuantas === 1 ? '1 reseña' : cuantas + ' reseñas'}</span>}
+    {numero(Number(valor), 1, cuantas == null ? 0 : 1)}
+    {cuantas != null && <span style={{ font: texto(400, 14), color: C.gris }}>{cuantas === 1 ? tr('1 reseña') : tr('{0} reseñas', cuantas)}</span>}
   </span>
 );
 
 export function Contador({ valor, onMenos, onMas }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: C.fondo, borderRadius: 26, padding: 2, boxShadow: C.hundido }}>
-      <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta="Menos cantidad" />
+      <BotonIcono n="menos" s={22} onClick={onMenos} etiqueta={tr('Menos cantidad')} />
       <div style={{ font: texto(600, 18), minWidth: 56, padding: '0 8px', textAlign: 'center' }}>{valor}</div>
-      <BotonIcono n="mas" s={22} onClick={onMas} etiqueta="Más cantidad" style={{ background: C.acento, color: C.sobreAcento }} />
+      <BotonIcono n="mas" s={22} onClick={onMas} etiqueta={tr('Más cantidad')} style={{ background: C.acento, color: C.sobreAcento }} />
     </div>
   );
 }
@@ -166,7 +171,10 @@ export function Barra({ pct, color = C.acento, alto = 12, fondo = C.pista, crece
   );
 }
 
-const ICONO_CAT = { frescos: 'hoja', 'almacén': 'caja', bebidas: 'botella', 'ferretería': 'llave', farmacia: 'cruz' };
+const ICONO_CAT = {
+  frescos: 'hoja', 'almacén': 'caja', bebidas: 'botella', 'ferretería': 'llave', farmacia: 'cruz',
+  fresh: 'hoja', groceries: 'caja', drinks: 'botella', hardware: 'llave', pharmacy: 'cruz', 'mercearia': 'caja', ferragens: 'llave', 'farmácia': 'cruz',
+};
 export function InsigniaCat({ nombre, color, iniciales, lado = 36 }) {
   const n = ICONO_CAT[(nombre || '').trim().toLowerCase()];
   return (
@@ -179,7 +187,7 @@ export function InsigniaCat({ nombre, color, iniciales, lado = 36 }) {
 
 export function GrillaCats({ cats }) {
   return (
-    <div role="group" aria-label="Categoría" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 10 }}>
+    <div role="group" aria-label={tr('Categoría')} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 10 }}>
       {cats.map(c => (
         <Boton key={c.name} onClick={c.onPick} aria-pressed={c.elegida} style={{
           justifyContent: 'flex-start', gap: 8, minHeight: alto(46, 6.6, 56), padding: '4px 8px', borderRadius: 18, font: texto(600, 15, 1.2), fontSize: 'clamp(13px, 4vw, 15px)',
@@ -198,7 +206,7 @@ export function Monto({ children: t }) {
   const ref = useRef(null);
   const previo = useRef(t);
   useLayoutEffect(() => {
-    const n = x => parseInt(String(x).replace(/\D/g, ''), 10);
+    const n = x => (/\d/.test(x) ? aMonto(x) : NaN);
     const de = n(previo.current), a = n(t);
     previo.current = t;
     if (de === a || isNaN(de) || isNaN(a) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -220,8 +228,8 @@ export function Deslizable({ it, fila, radio, children }) {
   const ref = useDeslizar(it.onToggle, it.onQuitar);
   return (
     <div data-id={it.id} data-fila={fila ? '1' : undefined} className="desliza" style={{ position: 'relative', borderRadius: radio }}>
-      <div aria-hidden="true" className="tras" style={{ background: it.done ? C.activo : C.acento, color: it.done ? C.sobreActivo : C.sobreAcento, borderRadius: radio }}><span><Icono n="ok" s={22} w={3} />{fila && (it.done ? 'Destildar' : 'Tildar')}</span></div>
-      <div aria-hidden="true" className="tras" style={{ background: C.error, color: C.tarjeta, borderRadius: radio, justifyContent: 'flex-end' }}><span>{fila && 'Quitar'}<Icono n="tacho" s={22} /></span></div>
+      <div aria-hidden="true" className="tras" style={{ background: it.done ? C.activo : C.acento, color: it.done ? C.sobreActivo : C.sobreAcento, borderRadius: radio }}><span><Icono n="ok" s={22} w={3} />{fila && (it.done ? tr('Destildar') : tr('Tildar'))}</span></div>
+      <div aria-hidden="true" className="tras" style={{ background: C.error, color: C.tarjeta, borderRadius: radio, justifyContent: 'flex-end' }}><span>{fila && tr('Quitar')}<Icono n="tacho" s={22} /></span></div>
       <div ref={ref} style={{ position: 'relative', height: '100%', touchAction: 'pan-y' }}>{children}</div>
     </div>
   );
@@ -237,7 +245,7 @@ export function FilaProducto({ it, detalle, derecha, primera }) {
   return (
     <Deslizable it={it} fila>
     <div style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: FILA, padding: '0 14px 0 6px', borderTop: primera ? 'none' : `1px solid ${C.linea}` }}>
-      <Boton onClick={it.onToggle} etiqueta={(it.done ? 'Destildar ' : 'Tildar ') + it.name} aria-pressed={it.done} style={{ width: 46, height: 46, flex: 'none' }}>
+      <Boton onClick={it.onToggle} etiqueta={(it.done ? tr('Destildar ') : tr('Tildar ')) + it.name} aria-pressed={it.done} style={{ width: 46, height: 46, flex: 'none' }}>
         <span style={{
           width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: it.done ? C.acento : 'transparent', border: it.done ? 'none' : `2px solid ${C.borde}`, color: C.sobreAcento, boxShadow: it.done ? C.relieve : C.hundido, transition: 'background 180ms ease',
@@ -310,14 +318,49 @@ export function Hoja({ open, titulo, onClose, children }) {
       position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50, maxHeight: '94%', overflowY: 'auto',
       background: C.tarjeta, color: C.texto, borderRadius: '28px 28px 0 0', overscrollBehavior: 'contain', boxShadow: '0 -10px 34px rgba(46,54,67,.28)',
       padding: `2px max(20px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + ${alto(10, 2, 18)}) max(20px, env(safe-area-inset-left, 0px))`, ...deslizar(open),
+      opacity: 0.999, // con un mapa adentro, Chrome da por tapado lo de atrás y deja blancas las esquinas redondeadas
     }}>
       <Tirador />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: alto(6, 1.4, 12) }}>
         <h2 style={{ flex: 1, minWidth: 0, margin: 0, font: texto(700, 22, 1.25), overflowWrap: 'anywhere' }}>{titulo}</h2>
-        <BotonIcono n="cerrar" s={22} onClick={onClose} etiqueta="Cerrar" style={{ background: C.fondo }} />
+        <BotonIcono n="cerrar" s={22} onClick={onClose} etiqueta={tr('Cerrar')} style={{ background: C.fondo }} />
       </div>
       {children}
     </div>
+  );
+}
+
+export function Elegir({ nombre, valor, lista, onElegir }) {
+  return (
+    <div role="group" aria-label={nombre} style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 24, background: C.fondo, boxShadow: C.hundido }}>
+      {lista.map(([id, t]) => (
+        <Boton key={id} aria-pressed={valor === id} onClick={() => onElegir(id)}
+          style={{ flex: 1, minWidth: 44, minHeight: 44, padding: '0 4px', borderRadius: 21, font: texto(600, 15), background: valor === id ? C.activo : 'transparent', color: valor === id ? C.sobreActivo : C.texto }}>{t}</Boton>
+      ))}
+    </div>
+  );
+}
+
+// Lista desplegable: la abre el propio teléfono.
+export const Lista = ({ rotulo, valor, onElegir, children }) => (
+  <label style={{ display: 'block' }}>
+    <span style={{ display: 'block', font: texto(600, 15), marginBottom: 4 }}>{rotulo}</span>
+    <span style={{ position: 'relative', display: 'block' }}>
+      <select value={valor} onChange={e => onElegir(e.target.value)} style={{ width: '100%', minHeight: 48, appearance: 'none', border: `1px solid ${C.borde}`, borderRadius: 18, padding: '0 44px 0 16px', font: texto(400, 17, 1.2), color: valor ? C.texto : C.gris, background: C.campo, boxShadow: C.hundido, cursor: 'pointer', textOverflow: 'ellipsis' }}>{children}</select>
+      <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', display: 'flex' }}><Icono n="abajo" s={20} /></span>
+    </span>
+  </label>
+);
+
+// Una entre varias, con el círculo a la izquierda. Van adentro de un role="radiogroup".
+export function Opcion({ elegida, primera, onElegir, detalle, children }) {
+  return (
+    <button type="button" role="radio" aria-checked={elegida} onClick={onElegir}
+      style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', cursor: 'pointer', color: C.texto, borderTop: primera ? 'none' : `1px solid ${C.linea}` }}>
+      <span style={{ width: 24, height: 24, borderRadius: '50%', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', background: elegida ? C.acento : 'transparent', color: C.sobreAcento, border: elegida ? 'none' : `2px solid ${C.borde}` }}>{elegida && <Icono n="ok" s={16} w={3} />}</span>
+      <span style={{ flex: 1, minWidth: 0, font: texto(500, 16, 1.25), overflowWrap: 'anywhere' }}>{children}</span>
+      {detalle && <span style={{ font: texto(400, 14), color: C.gris, flex: 'none' }}>{detalle}</span>}
+    </button>
   );
 }
 
@@ -337,7 +380,7 @@ export function Aviso({ texto: t, onCerrar }) {
   return (
     <div role="status" style={{ flex: 'none', background: C.activo, color: C.sobreActivo, borderRadius: 18, boxShadow: C.sombra, padding: '2px 4px 2px 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ flex: 1, font: texto(500, 15, 1.35), padding: '6px 0' }}>{t}</div>
-      <BotonIcono n="cerrar" s={20} lado={44} onClick={onCerrar} etiqueta="Cerrar aviso" />
+      <BotonIcono n="cerrar" s={20} lado={44} onClick={onCerrar} etiqueta={tr('Cerrar aviso')} />
     </div>
   );
 }

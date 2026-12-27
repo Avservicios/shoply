@@ -1,4 +1,5 @@
 import { Boton, BotonConDato, C, Hoja, Icono, Nota, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 export default function PriceSheet({
   open, sinPrecio, itemName, itemHint, draftLabel, draftNota, montosRapidos, keys, onClose, onOk,
@@ -17,13 +18,13 @@ export default function PriceSheet({
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '8px 0 10px' }}>
         {keys.map(k => (
-          <Boton key={k.label} onClick={k.onTap} etiqueta={k.label === '←' ? 'Borrar' : undefined}
+          <Boton key={k.label} onClick={k.onTap} etiqueta={k.label === '←' ? tr('Borrar') : undefined}
             style={{ height: 'clamp(44px, 6.9dvh, 56px)', borderRadius: 18, background: k.label === '←' ? C.acentoSuave : C.fondo, color: k.label === '←' ? C.acentoTexto : C.texto, font: texto(600, 24, 1), userSelect: 'none', touchAction: 'manipulation' }}>
             {k.label === '←' ? <Icono n="borrar" s={28} /> : k.label}
           </Boton>
         ))}
       </div>
-      <BotonConDato falta={sinPrecio && 'Poné el precio'} onClick={onOk}>Guardar precio</BotonConDato>
+      <BotonConDato falta={sinPrecio && tr('Poné el precio')} onClick={onOk}>{tr('Guardar precio')}</BotonConDato>
     </Hoja>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Boton, BotonGrande, C, Campo, Hoja, Icono, Nota, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 const FALLAS = {
   ubicacion: 'No pudimos ubicarte. Revisá el permiso de ubicación y probá de nuevo.',
@@ -42,15 +43,15 @@ export default function UbicarSheet({ comercio, onBuscar, onElegir, onClose }) {
   };
 
   return (
-    <Hoja open={open} titulo={comercio ? 'Ubicar ' + comercio.name : ''} onClose={onClose}>
-      {falla && <div role="alert" style={{ font: texto(500, 15, 1.4), color: C.error, marginBottom: 10 }}>{FALLAS[falla]}</div>}
+    <Hoja open={open} titulo={comercio ? tr('Ubicar {0}', comercio.name) : ''} onClose={onClose}>
+      {falla && <div role="alert" style={{ font: texto(500, 15, 1.4), color: C.error, marginBottom: 10 }}>{tr(FALLAS[falla])}</div>}
       {(paso === 'inicio' || paso === 'buscando') && (
         <>
           <Nota style={{ marginBottom: 14 }}>
-            Hacelo cuando estés en el comercio. Guardamos este lugar en el mapa para que las casas que participan comparen sus precios.
+            {tr('Hacelo cuando estés en el comercio. Guardamos este lugar en el mapa para que las casas que participan comparen sus precios.')}
           </Nota>
           <BotonGrande onClick={buscar} disabled={paso === 'buscando'}>
-            <Icono n="pin" s={22} />{paso === 'buscando' ? 'Buscando…' : 'Estoy acá ahora'}
+            <Icono n="pin" s={22} />{paso === 'buscando' ? tr('Buscando…') : tr('Estoy acá ahora')}
           </BotonGrande>
         </>
       )}
@@ -58,7 +59,7 @@ export default function UbicarSheet({ comercio, onBuscar, onElegir, onClose }) {
         <>
           {sitio.locales.length > 0 && (
             <div style={{ marginBottom: 14 }}>
-              <Nota style={{ marginBottom: 6 }}>¿Es alguno de estos?</Nota>
+              <Nota style={{ marginBottom: 6 }}>{tr('¿Es alguno de estos?')}</Nota>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {sitio.locales.map(l => (
                   <Boton key={l.id} disabled={paso === 'guardando'} onClick={() => elegir(l.id)}
@@ -71,10 +72,10 @@ export default function UbicarSheet({ comercio, onBuscar, onElegir, onClose }) {
             </div>
           )}
           <form onSubmit={e => { e.preventDefault(); elegir(null); }}>
-            <Nota style={{ marginBottom: 6 }}>{sitio.locales.length ? 'Si es otro, ponele un nombre:' : '¿Con qué nombre lo ven los demás? Por ejemplo, "Chino de Mitre".'}</Nota>
-            <Campo etiqueta="Nombre del comercio" value={nombre} maxLength={60} onChange={e => setNombre(e.target.value)} />
+            <Nota style={{ marginBottom: 6 }}>{sitio.locales.length ? tr('Si es otro, ponele un nombre:') : tr('¿Con qué nombre lo ven los demás? Por ejemplo, "Chino de Mitre".')}</Nota>
+            <Campo etiqueta={tr('Nombre del comercio')} value={nombre} maxLength={60} onChange={e => setNombre(e.target.value)} />
             <BotonGrande type="submit" onClick={undefined} disabled={paso === 'guardando' || nombre.trim().length < 2} style={{ marginTop: 10 }}>
-              {paso === 'guardando' ? 'Guardando…' : 'Guardar comercio'}
+              {paso === 'guardando' ? tr('Guardando…') : tr('Guardar comercio')}
             </BotonGrande>
           </form>
         </>

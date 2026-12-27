@@ -1,4 +1,5 @@
 // Busca productos por nombre en catálogos públicos. Solo viajan las palabras: ni la foto, ni la cuenta, ni la ubicación.
+import { monedaActual } from './idioma.js';
 import { limpiar, pedir } from './catalogos.js';
 
 const PC = 'https://d3e6htiiul5ek9.cloudfront.net/prod/productos?';
@@ -57,6 +58,7 @@ let cortadoHasta = 0;
 const guardadas = new Map();
 
 function claros() {
+  if (monedaActual() !== 'ARS') return async () => []; // solo tiene supermercados argentinos
   let quedan = MAX_CONSULTAS;
   const pagina = async (zona, texto, limite) => {
     const url = `${PC}limit=${limite}${zona}&string=${encodeURIComponent(texto)}`;

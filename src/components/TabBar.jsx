@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { animar } from '../lib/animar.js';
 import { BotonIcono, C, Icono, texto } from './ui.jsx';
+import { tr } from '../lib/idioma.js';
 
 // "Comprando" es más largo que "Lista": se reparten la misma mitad, así el escáner queda en el centro.
 const LUGAR = { lista: 0.76, comprando: 1.24 };
@@ -48,7 +49,7 @@ export default function TabBar({ tabs, enCarrito, onScan }) {
     const cuenta = t.id === 'comprando' && enCarrito > 0 ? enCarrito : 0;
     return (
       <button key={t.id} type="button" onClick={t.onPick} aria-current={t.activa ? 'page' : undefined}
-        aria-label={cuenta ? `${t.name}, ${cuenta} en el carrito` : undefined}
+        aria-label={cuenta ? tr('{0}, {1} en el carrito', t.name, cuenta) : undefined}
         style={{ position: 'relative', flex: `${LUGAR[t.id] || 1} 1 0`, minWidth: 0, minHeight: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, cursor: 'pointer', color: t.activa ? C.acentoTexto : C.gris, font: texto(t.activa ? 600 : 500, 13, 1.2), fontSize: 'clamp(12px, 3.5vw, 13px)' }}>
         {t.activa && <span aria-hidden="true" className={t.id === 'comprando' ? 'pastilla larga' : 'pastilla'} />}
         <span className={t.id === 'comprando' ? 'carrito' : undefined} style={{ position: 'relative', zIndex: 1 }}>
@@ -61,12 +62,12 @@ export default function TabBar({ tabs, enCarrito, onScan }) {
   });
   items.splice(2, 0, (
     <div key="escanear" className="escanear" style={{ position: 'relative', zIndex: 2, flex: 'none', width: 78, display: 'flex', justifyContent: 'center' }}>
-      <BotonIcono n="codigo" s={30} lado={70} onClick={onScan} etiqueta="Escanear producto"
+      <BotonIcono n="codigo" s={30} lado={70} onClick={onScan} etiqueta={tr('Escanear producto')}
         style={{ background: C.acento, color: C.sobreAcento, border: `5px solid ${C.tarjeta}`, marginTop: -26 }} />
     </div>
   ));
   return (
-    <nav ref={nav} className="pestanas" aria-label="Secciones" style={{ flex: 'none', position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', background: C.tarjeta, borderRadius: '26px 26px 0 0', padding: '4px 6px max(6px, calc(env(safe-area-inset-bottom, 0px) - 8px))', boxShadow: `inset 0 1px 0 rgba(255,255,255,.12), 0 -1px 2px rgba(20,25,32,.05), 0 -6px 20px rgba(20,25,32,.08)` }}>
+    <nav ref={nav} className="pestanas" aria-label={tr('Secciones')} style={{ flex: 'none', position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', background: C.tarjeta, borderRadius: '26px 26px 0 0', padding: '4px 6px max(6px, calc(env(safe-area-inset-bottom, 0px) - 8px))', boxShadow: `inset 0 1px 0 rgba(255,255,255,.12), 0 -1px 2px rgba(20,25,32,.05), 0 -6px 20px rgba(20,25,32,.08)` }}>
       {items}
     </nav>
   );

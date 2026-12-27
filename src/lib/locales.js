@@ -1,6 +1,7 @@
 // Locales cercanos para el mapa. Se consulta con la ubicación redondeada a unos 100 metros
 // y sin ningún dato de la casa ni de la cuenta.
 import { pedir, limpiar } from './catalogos.js';
+import { monedaActual } from './idioma.js';
 
 export const plano = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -34,6 +35,7 @@ const CADENAS = { 'supermercados dia': 'DIA', express: 'Carrefour Express', mark
 
 // Sucursales de las cadenas que informan precios al Estado argentino.
 export async function sucursales(lat, lng, desde = 0) {
+  if (monedaActual() !== 'ARS') return [];
   const r = await pedir(`https://d3e6htiiul5ek9.cloudfront.net/prod/sucursales?lat=${lat}&lng=${lng}&limit=30${desde ? '&offset=' + desde : ''}`);
   return r.sucursales.map(s => {
     const marca = limpiar(s.banderaDescripcion), farmacia = /farmacity/i.test(marca);

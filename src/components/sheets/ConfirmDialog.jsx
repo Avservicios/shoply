@@ -1,6 +1,7 @@
 import { BotonGrande, C, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
-export default function ConfirmDialog({ open, mensaje, onConfirmar, onCancelar, textoConfirmar = 'Quitar', textoCancelar = 'Cancelar' }) {
+export default function ConfirmDialog({ open, mensaje, onConfirmar, onCancelar, textoConfirmar = tr('Quitar'), textoCancelar = tr('Cancelar') }) {
   return (
     <div
       onClick={onCancelar}

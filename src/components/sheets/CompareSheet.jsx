@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ini } from '../../lib/format.js';
 import { Barra, Boton, BotonConDato, C, Campo, Contador, GrillaCats, Hoja, Nota, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 function Editor({ name, cat, cats, onGuardar }) {
   const [nombre, setNombre] = useState(name);
@@ -9,9 +10,9 @@ function Editor({ name, cat, cats, onGuardar }) {
   const guardar = () => { if (listo) onGuardar(listo, elegida); };
   return (
     <form onSubmit={e => { e.preventDefault(); guardar(); }}>
-      <Campo value={nombre} onChange={e => setNombre(e.target.value)} etiqueta="Nombre" placeholder="Nombre" />
+      <Campo value={nombre} onChange={e => setNombre(e.target.value)} etiqueta={tr('Nombre')} placeholder={tr('Nombre')} />
       <GrillaCats cats={cats.map(c => ({ name: c.name, color: c.color, initials: ini(c.name), elegida: c.id === elegida, onPick: () => setElegida(c.id) }))} />
-      <BotonConDato falta={!listo && 'Poné el nombre'} onClick={guardar} style={{ marginTop: 12 }}>Guardar</BotonConDato>
+      <BotonConDato falta={!listo && tr('Poné el nombre')} onClick={guardar} style={{ marginTop: 12 }}>{tr('Guardar')}</BotonConDato>
     </form>
   );
 }
@@ -22,7 +23,7 @@ export default function CompareSheet({ open, id, cat, cats, onEditar, name, barc
   useEffect(() => setEditando(false), [id]);
   if (editando && id) {
     return (
-      <Hoja open={open} titulo="Editar producto" onClose={onClose}>
+      <Hoja open={open} titulo={tr('Editar producto')} onClose={onClose}>
         <Editor key={id} name={name} cat={cat} cats={cats} onGuardar={(n, c) => { onEditar(n, c); setEditando(false); }} />
       </Hoja>
     );
@@ -32,10 +33,10 @@ export default function CompareSheet({ open, id, cat, cats, onEditar, name, barc
     <Hoja open={open} titulo={name} onClose={onClose}>
       {barcode && <Nota style={{ marginTop: -12 }}>{barcode}</Nota>}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '14px 0 20px' }}>
-        <span style={{ font: texto(600, 17) }}>Cantidad</span>
+        <span style={{ font: texto(600, 17) }}>{tr('Cantidad')}</span>
         <Contador valor={qtyLabel} onMenos={onQtyDown} onMas={onQtyUp} />
       </div>
-      <h3 style={{ margin: '0 0 12px', font: texto(600, 17) }}>Precios por comercio</h3>
+      <h3 style={{ margin: '0 0 12px', font: texto(600, 17) }}>{tr('Precios por comercio')}</h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {rows.map(r => (
           <div key={r.store}>
@@ -49,8 +50,8 @@ export default function CompareSheet({ open, id, cat, cats, onEditar, name, barc
       <Nota style={{ marginTop: rows.length ? 16 : 0 }}>{nota}</Nota>
       {onEliminar && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Boton onClick={() => setEditando(true)} style={{ ...boton, flex: 2 }}>Editar</Boton>
-          <Boton onClick={onEliminar} style={{ ...boton, flex: 3, color: C.error }}>Quitar de la lista</Boton>
+          <Boton onClick={() => setEditando(true)} style={{ ...boton, flex: 2 }}>{tr('Editar')}</Boton>
+          <Boton onClick={onEliminar} style={{ ...boton, flex: 3, color: C.error }}>{tr('Quitar de la lista')}</Boton>
         </div>
       )}
     </Hoja>

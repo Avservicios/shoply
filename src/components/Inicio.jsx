@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { colorBarra } from '../lib/tema.js';
+import { tr } from '../lib/idioma.js';
 
 const FONDO = '#2e3643';
 
@@ -27,7 +28,7 @@ export default function Inicio() {
         <div aria-label="Shoply" className="nombre" style={{ font: '700 40px/1.3 Poppins, system-ui, sans-serif', letterSpacing: '-.5px' }}>
           {[...'Shoply'].map((l, i) => <span key={i} aria-hidden="true" style={{ '--i': i }}>{l}</span>)}
         </div>
-        <div className="demora" style={{ font: '400 15px/1.4 Poppins, system-ui, sans-serif', color: '#d9dde4' }}>Cargando la lista de la casa…</div>
+        <div className="demora" style={{ font: '400 15px/1.4 Poppins, system-ui, sans-serif', color: '#d9dde4' }}>{tr('Cargando la lista de la casa…')}</div>
       </div>
     </main>
   );

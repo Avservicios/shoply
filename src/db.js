@@ -2,6 +2,8 @@
 // Login email+contraseña, realtime, y cola offline en localStorage.
 import { createClient } from '@supabase/supabase-js';
 
+import { idiomaActual, monedaDelLugar, presupuestoInicial, tr } from './lib/idioma.js';
+
 const SUPABASE_URL = 'https://brgsvnxuvdupnjtwghqq.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_nNfKdMxaN3hNqqfXHncHHA_jCcfgG02'; // clave pública: los datos los protege RLS
 const QUEUE_KEY = 'compras-casa-cola-v1';
@@ -29,7 +31,7 @@ export async function registrar(email, pass, nombreHogar) {
   const c = await client();
   const { data, error } = await c.auth.signUp({ email, password: pass });
   if (error) throw error;
-  if (data.session) await asegurarHogar(nombreHogar || 'Mi casa');
+  if (data.session) await asegurarHogar(nombreHogar || tr('Mi casa'));
   return data.session;
 }
 export async function salir() { const c = await client(); await c.auth.signOut(); }
@@ -83,6 +85,8 @@ export async function asegurarHogar(nombre) {
   // crear_hogar() inserta hogar + membresía + catálogos iniciales en una transacción
   const { data, error } = await c.rpc('crear_hogar', { p_nombre: nombre || 'Mi casa' });
   if (error) throw error;
+  const moneda = monedaDelLugar(); // la base la crea en pesos argentinos
+  if (moneda !== 'ARS') await c.from('hogares').update({ moneda, presupuesto_compra: presupuestoInicial(moneda) }).eq('id', data);
   return data;
 }
 
@@ -110,7 +114,7 @@ export async function cargar(hogarId) {
     (vistos[p.nombre] ||= {})[p.comercio_id] = { fecha: p.registrado_en, unidad: p.unidad };
   });
   const estado = {
-    hogarId,
+    hogarId, moneda: (hg.data && hg.data.moneda) || 'ARS',
     presupuesto: hg.data ? Number(hg.data.presupuesto_compra) : 35000,
     // null: la base todavía no tiene corrido supabase/comunidad.sql
     comparte: hg.data && 'comparte_precios' in hg.data ? hg.data.comparte_precios : null,
@@ -167,8 +171,17 @@ const OPS = {
     if (r.error && r.error.code === '23503') return c.from('comercios').update({ archivado: true }).eq('id', p.id);
     return r;
   },
+  setMoneda: (c, p) => c.from('hogares').update({ moneda: p.moneda, presupuesto_compra: p.monto }).eq('id', p.hogarId),
   setBudget: (c, p) => c.from('hogares').update({ presupuesto_compra: p.monto }).eq('id', p.hogarId),
-  cerrar: (c, p) => c.rpc('cerrar_compra', { p_hogar: p.hogarId, p_comercio: p.comercio }),
+  cerrar: async (c, p) => {
+    const compra = { p_hogar: p.hogarId, p_comercio: p.comercio };
+    const r = await c.rpc('cerrar_compra', { ...compra, p_fecha: p.fecha });
+    if (!r.error || r.error.code !== 'PGRST202') return r;
+    // la base todavía no tiene corrido el último supabase/arreglos.sql: se corrige la fecha después de cerrar
+    const vieja = await c.rpc('cerrar_compra', compra);
+    if (vieja.data && p.fecha) await c.from('compras').update({ fecha: p.fecha }).eq('id', vieja.data);
+    return vieja;
+  },
   guardarPrecio: (c, p) => c.from('precios').insert({
     hogar_id: p.hogarId, comercio_id: p.comercio, nombre: p.name, precio_unitario: p.precio, unidad: p.unit,
   }),
@@ -273,6 +286,51 @@ export const resenas = (hogarId, comercio) => rpc('resenas_comercio', { p_hogar:
 export const resenar = (hogarId, comercio, puntaje, texto) => rpc('resenar', { p_hogar: hogarId, p_comercio: comercio, p_puntaje: puntaje, p_texto: texto || null });
 export const borrarResena = comercio => rpc('borrar_resena', { p_comercio: comercio });
 export const denunciarResena = (hogarId, comercio, resena) => rpc('denunciar_resena', { p_hogar: hogarId, p_comercio: comercio, p_resena: resena });
+
+// ── Panel para comercios (supabase/panel_comercios.sql) ──
+export const miComercio = () => rpc('mi_comercio');
+export const localesParaPedir = pos => rpc('locales_para_pedir', { p_lat: pos.lat, p_lng: pos.lng });
+export const pedirComercio = (pos, nombre, contacto, local, rubro) => rpc('pedir_comercio', { p_lat: pos.lat, p_lng: pos.lng, p_nombre: nombre, p_contacto: contacto, p_local: local, p_rubro: rubro });
+export const dejarComercio = () => rpc('dejar_comercio');
+export const guardarFicha = f => rpc('guardar_ficha', { p_telefono: f.telefono, p_horario: f.horario, p_direccion: f.direccion, p_rubro: f.rubro });
+export const guardarPrecioLocal = p => rpc('guardar_precio_local', { p_codigo: p.codigo || null, p_nombre: p.nombre, p_unidad: p.unidad, p_precio: p.precio, p_id: p.id });
+export const borrarPrecioLocal = id => rpc('borrar_precio_local', { p_id: id });
+export const confirmarPreciosLocal = () => rpc('confirmar_precios_local');
+export const responderResena = (resena, texto) => rpc('responder_resena', { p_resena: resena, p_texto: texto });
+export const publicarOferta = (texto, hasta) => rpc('publicar_oferta', { p_texto: texto, p_hasta: hasta });
+export const quitarOferta = id => rpc('quitar_oferta', { p_id: id });
+export const ofertasDenunciadas = () => rpc('ofertas_denunciadas');
+export const resolverOferta = (id, quitar) => rpc('resolver_oferta', { p_id: id, p_quitar: quitar });
+export const denunciarOferta = id => rpc('denunciar_oferta', { p_id: id });
+// pos: opcional y redondeada a unos 100 metros. Sin ella, busca cerca de los comercios de la casa.
+export const ofertasCerca = (hogarId, pos, km) => rpc('ofertas_cerca', { p_hogar: hogarId, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null, p_km: km });
+export const crearDescuento = (titulo, puntos, cupo) => rpc('crear_descuento', { p_titulo: titulo, p_puntos: puntos, p_cupo: cupo });
+export const quitarDescuento = id => rpc('quitar_descuento', { p_id: id });
+export const revisarCodigo = codigo => rpc('revisar_codigo', { p_codigo: codigo });
+export const usarCodigo = codigo => rpc('usar_codigo', { p_codigo: codigo });
+export const descuentosCerca = (hogarId, pos, km) => rpc('descuentos_cerca', { p_hogar: hogarId, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null, p_km: km });
+export const canjear = (hogarId, descuento) => rpc('canjear', { p_hogar: hogarId, p_descuento: descuento });
+export const devolverCanje = id => rpc('devolver_canje', { p_id: id });
+// ── Envíos a domicilio ──
+// Después de mover un pedido, el servidor manda los avisos que quedaron anotados. Si falla, el pedido vale igual.
+const avisar = async () => { const { data, error } = await (await client()).functions.invoke('avisar'); if (error) throw error; return data; };
+const conAviso = async hecho => { const r = await hecho; avisar().catch(e => console.warn('[avisos]', e.message)); return r; };
+export const claveAvisos = async () => (await avisar()).clave;
+export const guardarAviso = (endpoint, p256dh, auth) => rpc('guardar_aviso', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_idioma: idiomaActual() });
+export const quitarAviso = endpoint => rpc('quitar_aviso', { p_endpoint: endpoint });
+export const configurarEnvio = e => rpc('configurar_envio', { p_activo: e.activo, p_precio: e.precio, p_km: e.km, p_minimo: e.minimo, p_nota: e.nota });
+export const pedidosLocal = () => rpc('pedidos_local');
+export const moverEnvio = (id, estado, total = null, motivo = null) => conAviso(rpc('mover_envio', { p_id: id, p_estado: estado, p_total: total, p_motivo: motivo }));
+export const enviosCerca = (hogarId, pos) => rpc('envios_cerca', { p_hogar: hogarId, p_lat: pos ? pos.lat : null, p_lng: pos ? pos.lng : null });
+export const cotizarEnvio = (hogarId, local, items) => rpc('cotizar_envio', { p_hogar: hogarId, p_local: local, p_items: paraPedir(items) });
+export const pedirEnvio = (hogarId, local, items, d, nota) => conAviso(rpc('pedir_envio', { p_hogar: hogarId, p_local: local, p_items: paraPedir(items), p_direccion: d.direccion, p_telefono: d.telefono, p_nota: nota, p_lat: d.lat, p_lng: d.lng, p_zona: Intl.DateTimeFormat().resolvedOptions().timeZone || null }));
+export const pedidosCasa = hogarId => rpc('pedidos_casa', { p_hogar: hogarId });
+export const cancelarEnvio = id => conAviso(rpc('cancelar_envio', { p_id: id }));
+export const noLlegoEnvio = id => rpc('no_llego_envio', { p_id: id });
+const paraPedir = items => items.map(i => ({ id: i.id, nombre: i.name.slice(0, 120), cantidad: i.qty, unidad: i.unit, codigo: /^\d{8,14}$/.test(i.code) ? i.code : null }));
+
+export const solicitudesComercios = () => rpc('solicitudes_comercios');
+export const resolverSolicitud = (id, aprobar) => rpc('resolver_solicitud', { p_id: id, p_aprobar: aprobar });
 
 // precisa: exige el GPS, para no ubicar un comercio a varias cuadras
 export async function ubicacion(precisa = false, gps = precisa) {

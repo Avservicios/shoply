@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icono } from './ui.jsx';
+import { tr } from '../lib/idioma.js';
 
 const quieto = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Mapa de OpenStreetMap con un pin por local. La lista de abajo ofrece lo mismo sin tocar el mapa.
-export default function Mapa({ yo, centro, locales, elegido, onElegir, onMover, onFalla }) {
+export default function Mapa({ yo, centro, zoom = 16, etiqueta = tr('Mapa de locales cercanos. Los mismos locales están en la lista de abajo.'), locales, elegido, onElegir, onMover, onFalla }) {
   const caja = useRef(null);
   const m = useRef(null); // { L, mapa, pines }
   const avisos = useRef({});
@@ -17,12 +18,12 @@ export default function Mapa({ yo, centro, locales, elegido, onElegir, onMover, 
     let vivo = true, mapa = null;
     import('../lib/leaflet.js').then(L => {
       if (!vivo) return;
-      mapa = L.map(caja.current, { zoomControl: false, attributionControl: true, zoomAnimation: !quieto(), fadeAnimation: !quieto() }).setView([centro.lat, centro.lng], 16);
+      mapa = L.map(caja.current, { zoomControl: false, attributionControl: true, zoomAnimation: !quieto(), fadeAnimation: !quieto() }).setView([centro.lat, centro.lng], zoom);
       mapa.attributionControl.setPrefix(false);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19, className: 'calles', attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>',
       }).addTo(mapa);
-      mapa.on('moveend', () => { const c = mapa.getCenter(); avisos.current.onMover({ lat: c.lat, lng: c.lng }); });
+      mapa.on('moveend', () => { const c = mapa.getCenter(); avisos.current.onMover({ lat: c.lat, lng: c.lng }, mapa.getZoom()); });
       m.current = { L, mapa };
       setListo(true);
     }).catch(e => { console.error('[mapa]', e); if (vivo) avisos.current.onFalla(); });
@@ -68,7 +69,7 @@ export default function Mapa({ yo, centro, locales, elegido, onElegir, onMover, 
 
   return (
     <>
-      <div ref={caja} role="region" aria-label="Mapa de locales cercanos. Los mismos locales están en la lista de abajo." style={{ position: 'absolute', inset: 0 }} />
+      <div ref={caja} role="region" aria-label={etiqueta} style={{ position: 'absolute', inset: 0 }} />
       {pines.map(({ l, el }) => createPortal(<span><Icono n={l.icono} s={18} /></span>, el, l.id))}
     </>
   );

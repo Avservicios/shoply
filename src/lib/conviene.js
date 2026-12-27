@@ -1,6 +1,7 @@
 // Dónde conviene comprar la lista: junta los precios que informan los supermercados (Precios Claros),
 // los de las otras casas y los propios, y calcula cuánto saldría todo en cada comercio.
 import { pedir } from './catalogos.js';
+import { ahorroMinimo } from './idioma.js';
 import { metros, mismo, plano, sucursales } from './locales.js';
 
 export const RADIOS = [1, 3, 10, 30];
@@ -87,7 +88,7 @@ export function juntarLugares({ pos, supers, comunidad, stores, items, ahora = D
       || nuevo({ nombre: st ? st.name : f.nombre, clave: 'l' + f.local_id, metros: f.metros, propio: st && st.id });
     l.localId = f.local_id;
     const visto = new Date(f.visto_en).getTime();
-    deCodigo(codigo).forEach(it => anotar(l, it, { p: Number(f.precio), origen: 'casa', visto }));
+    deCodigo(codigo).forEach(it => anotar(l, it, { p: Number(f.precio), origen: f.oficial ? 'comercio' : 'casa', visto }));
   }));
   lugares.filter(l => l.propio).forEach(l => items.forEach(it => {
     const p = it.prices && it.prices[l.propio], dato = it.seen && it.seen[l.propio];
@@ -139,6 +140,6 @@ function dividir(base, cerca, items) {
     const ahorro = alla.reduce((a, it) => a + it.qty * (base.precios[it.id].p - l.precios[it.id].p), 0);
     if (!mejor || ahorro > mejor.ahorro || (ahorro === mejor.ahorro && l.metros < mejor.lugar.metros)) mejor = { lugar: l, alla, ahorro };
   });
-  if (!mejor || mejor.ahorro < Math.max(1000, base.total * 0.05) || mejor.alla.length === items.length) return null;
+  if (!mejor || mejor.ahorro < Math.max(ahorroMinimo(), base.total * 0.05) || mejor.alla.length === items.length) return null;
   return { ...mejor, aca: items.filter(it => !mejor.alla.includes(it)) };
 }

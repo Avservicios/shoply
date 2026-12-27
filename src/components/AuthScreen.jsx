@@ -1,6 +1,7 @@
 import Inicio from './Inicio.jsx';
 import ShoplyMark from './ShoplyMark.jsx';
 import { alto, Boton, C, Campo, Nota, texto } from './ui.jsx';
+import { tr } from '../lib/idioma.js';
 
 export function PantallaIngreso({ titulo, bajada, error, onEnviar, accion, enlaces = [], pie, children }) {
   return (
@@ -34,30 +35,30 @@ export default function AuthScreen({
 }) {
   if (loading) return <Inicio />;
 
-  const volver = [{ texto: 'Volver a entrar', onClick: onVolverLogin }];
+  const volver = [{ texto: tr('Volver a entrar'), onClick: onVolverLogin }];
   if (recuperarAbierto && recuperarEnviado) {
     return (
-      <PantallaIngreso titulo="Revisá tu email" onEnviar={onVolverLogin} enlaces={volver}
-        bajada={<>Te mandamos un link a <strong>{recuperarEmail}</strong> para elegir una contraseña nueva.</>} />
+      <PantallaIngreso titulo={tr('Revisá tu email')} onEnviar={onVolverLogin} enlaces={volver}
+        bajada={<>{tr('Te mandamos un link a ')}<strong>{recuperarEmail}</strong>{tr(' para elegir una contraseña nueva.')}</>} />
     );
   }
   if (recuperarAbierto) {
     return (
-      <PantallaIngreso titulo="Recuperar contraseña" bajada="Te mandamos un link para elegir una contraseña nueva."
-        error={authError} onEnviar={onEnviarRecuperacion} accion="Enviar instrucciones" enlaces={volver}>
-        <Campo value={recuperarEmail} onChange={onRecuperarEmail} placeholder="tu@email.com" etiqueta="Email" type="email" autoComplete="email" />
+      <PantallaIngreso titulo={tr('Recuperar contraseña')} bajada={tr('Te mandamos un link para elegir una contraseña nueva.')}
+        error={authError} onEnviar={onEnviarRecuperacion} accion={tr('Enviar instrucciones')} enlaces={volver}>
+        <Campo value={recuperarEmail} onChange={onRecuperarEmail} placeholder={tr('tu@email.com')} etiqueta={tr('Email')} type="email" autoComplete="email" />
       </PantallaIngreso>
     );
   }
 
   const enlaces = [{ texto: authAlterna, onClick: onAlterna }];
-  if (!modoAlta) enlaces.push({ texto: '¿Olvidaste tu contraseña?', onClick: onAbrirRecuperar });
+  if (!modoAlta) enlaces.push({ texto: tr('¿Olvidaste tu contraseña?'), onClick: onAbrirRecuperar });
   return (
     <PantallaIngreso titulo={authTitulo} error={authError} onEnviar={onAuth} accion={authAccion} enlaces={enlaces}
-      pie="La lista, las categorías y los precios se comparten entre todos los miembros de la casa.">
-      <Campo value={email} onChange={onEmail} placeholder="tu@email.com" etiqueta="Email" type="email" autoComplete="email" />
-      <Campo value={pass} onChange={onPass} placeholder="Contraseña" type="password" autoComplete={modoAlta ? 'new-password' : 'current-password'} />
-      {modoAlta && <Campo value={casa} onChange={onCasa} placeholder="Nombre de la casa" />}
+      pie={tr('La lista, las categorías y los precios se comparten entre todos los miembros de la casa.')}>
+      <Campo value={email} onChange={onEmail} placeholder={tr('tu@email.com')} etiqueta={tr('Email')} type="email" autoComplete="email" />
+      <Campo value={pass} onChange={onPass} placeholder={tr('Contraseña')} type="password" autoComplete={modoAlta ? 'new-password' : 'current-password'} />
+      {modoAlta && <Campo value={casa} onChange={onCasa} placeholder={tr('Nombre de la casa')} />}
     </PantallaIngreso>
   );
 }

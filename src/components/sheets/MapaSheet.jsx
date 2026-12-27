@@ -3,6 +3,7 @@ import { distancia } from '../../lib/format.js';
 import { buscarLocales, metros } from '../../lib/locales.js';
 import Mapa from '../Mapa.jsx';
 import { Boton, BotonConDato, BotonGrande, BotonIcono, C, Campo, Hoja, Icono, Nota, alto, texto } from '../ui.jsx';
+import { tr } from '../../lib/idioma.js';
 
 const ACA = 60;     // a esta distancia se supone que la persona ya está en el local
 const LEJOS = 350;  // cuánto hay que correr el mapa para ofrecer buscar en la zona nueva
@@ -16,7 +17,7 @@ export default function MapaSheet({ open, propios, onUbicacion, onElegir, onClos
     return () => clearTimeout(t);
   }, [open]);
   return (
-    <Hoja open={open} titulo="¿En qué local estás?" onClose={onClose}>
+    <Hoja open={open} titulo={tr('¿En qué local estás?')} onClose={onClose}>
       {montado && <Contenido propios={propios} onUbicacion={onUbicacion} onElegir={onElegir} />}
     </Hoja>
   );
@@ -71,7 +72,7 @@ function Contenido({ propios, onUbicacion, onElegir }) {
   // los comercios de la casa van primero en el mapa y reemplazan al mismo local encontrado afuera
   useEffect(() => {
     if (!zona) return;
-    const mios = propios.filter(p => metros(zona, p) <= 1500).map(p => ({ ...p, propio: p.id, tipo: 'Ya lo usás', icono: 'pin' }));
+    const mios = propios.filter(p => metros(zona, p) <= 1500).map(p => ({ ...p, propio: p.id, tipo: tr('Ya lo usás'), icono: 'pin' }));
     const otros = cerca.filter(l => !mios.some(p => metros(p, l) <= 30));
     setLocales(mios.concat(otros).sort((a, b) => metros(zona, a) - metros(zona, b)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,15 +98,15 @@ function Contenido({ propios, onUbicacion, onElegir }) {
     const ok = await onElegir(local).catch(e => { console.error('[elegirLocal]', e); return false; });
     if (!vivo.current) return;
     setGuardando(false);
-    if (!ok) setFalla('No pudimos guardar el comercio. Revisá la conexión y probá de nuevo.');
+    if (!ok) setFalla(tr('No pudimos guardar el comercio. Revisá la conexión y probá de nuevo.'));
   };
 
-  if (paso === 'ubicando') return <div role="status" style={{ font: texto(500, 16), padding: '20px 0 26px' }}>Buscando dónde estás…</div>;
+  if (paso === 'ubicando') return <div role="status" style={{ font: texto(500, 16), padding: '20px 0 26px' }}>{tr('Buscando dónde estás…')}</div>;
   if (paso === 'sinUbicacion') {
     return (
       <>
-        <Nota style={{ marginBottom: 14 }}>No pudimos ubicarte. Prendé la ubicación del celular, dale permiso a Shoply y probá de nuevo.</Nota>
-        <BotonGrande onClick={ubicar}>Probar de nuevo</BotonGrande>
+        <Nota style={{ marginBottom: 14 }}>{tr('No pudimos ubicarte. Prendé la ubicación del celular, dale permiso a Shoply y probá de nuevo.')}</Nota>
+        <BotonGrande onClick={ubicar}>{tr('Probar de nuevo')}</BotonGrande>
       </>
     );
   }
@@ -124,9 +125,9 @@ function Contenido({ propios, onUbicacion, onElegir }) {
           </div>
           {nuevo != null && <span aria-hidden="true" className="mira"><Icono n="pin" s={40} /></span>}
           {otraZona && (
-            <Boton onClick={() => buscar(mira)} style={{ ...sobreMapa, top: 8, left: '50%', transform: 'translateX(-50%)', minHeight: 44, padding: '0 16px', borderRadius: 22, font: texto(600, 14), whiteSpace: 'nowrap' }}>Buscar en esta zona</Boton>
+            <Boton onClick={() => buscar(mira)} style={{ ...sobreMapa, top: 8, left: '50%', transform: 'translateX(-50%)', minHeight: 44, padding: '0 16px', borderRadius: 22, font: texto(600, 14), whiteSpace: 'nowrap' }}>{tr('Buscar en esta zona')}</Boton>
           )}
-          <BotonIcono n="mira" s={22} lado={44} etiqueta="Volver a donde estoy" onClick={() => setCentro({ ...yo })} style={{ ...sobreMapa, right: 8, bottom: 26 }} />
+          <BotonIcono n="mira" s={22} lado={44} etiqueta={tr('Volver a donde estoy')} onClick={() => setCentro({ ...yo })} style={{ ...sobreMapa, right: 8, bottom: 26 }} />
         </div>
       )}
 
@@ -134,42 +135,42 @@ function Contenido({ propios, onUbicacion, onElegir }) {
 
       {nuevo == null ? (
         <>
-          <div ref={lista} role="group" aria-label="Locales cercanos" style={{ position: 'relative', height: alto(104, 20, 210), overflowY: 'auto', overscrollBehavior: 'contain', margin: '8px 0' }}>
-            {estado === 'buscando' && <div role="status" style={{ font: texto(500, 15), color: C.gris, padding: '14px 4px' }}>Buscando locales…</div>}
+          <div ref={lista} role="group" aria-label={tr('Locales cercanos')} style={{ position: 'relative', height: alto(104, 20, 210), overflowY: 'auto', overscrollBehavior: 'contain', margin: '8px 0' }}>
+            {estado === 'buscando' && <div role="status" style={{ font: texto(500, 15), color: C.gris, padding: '14px 4px' }}>{tr('Buscando locales…')}</div>}
             {estado === 'error' && (
               <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Nota style={{ flex: 1 }}>No pudimos traer los locales.</Nota>
-                <Boton onClick={() => buscar(zona)} style={{ minHeight: 44, padding: '0 16px', borderRadius: 22, background: C.fondo, font: texto(600, 15) }}>Reintentar</Boton>
+                <Nota style={{ flex: 1 }}>{tr('No pudimos traer los locales.')}</Nota>
+                <Boton onClick={() => buscar(zona)} style={{ minHeight: 44, padding: '0 16px', borderRadius: 22, background: C.fondo, font: texto(600, 15) }}>{tr('Reintentar')}</Boton>
               </div>
             )}
-            {estado === 'listo' && !locales.length && <Nota style={{ padding: '10px 4px' }}>No encontramos locales por acá. Podés agregarlo vos.</Nota>}
+            {estado === 'listo' && !locales.length && <Nota style={{ padding: '10px 4px' }}>{tr('No encontramos locales por acá. Podés agregarlo vos.')}</Nota>}
             {estado !== 'buscando' && locales.map(l => (
               <button key={l.id} data-id={l.id} type="button" aria-pressed={l.id === elegido} onClick={() => setElegido(l.id)}
                 style={{ width: '100%', minHeight: 50, padding: '4px 12px', borderRadius: 16, display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', cursor: 'pointer', color: C.texto, background: l.id === elegido ? C.acentoSuave : 'transparent' }}>
                 <span style={{ color: l.id === elegido ? C.acentoTexto : C.gris }}><Icono n={l.icono} s={20} /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', font: texto(600, 16, 1.25), overflowWrap: 'anywhere' }}>{l.nombre}</span>
-                  <span style={{ display: 'block', font: texto(400, 14, 1.3), color: C.gris }}>{[l.tipo, l.calle].filter(Boolean).join(' · ')}</span>
+                  <span style={{ display: 'block', font: texto(400, 14, 1.3), color: C.gris }}>{[l.tipo && tr(l.tipo), l.calle].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span style={{ font: texto(400, 14), color: C.gris, flex: 'none' }}>{distancia(metros(yo, l))}</span>
               </button>
             ))}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <BotonGrande secundario onClick={() => { setNuevo(''); setFalla(''); }} style={{ flex: 'none', width: 'auto', padding: '0 16px', font: texto(600, 16, 1.2) }}>No está</BotonGrande>
-            <BotonConDato falta={guardando ? 'Guardando…' : !actual && 'Elegí un local'} onClick={() => guardar(actual)} style={{ flex: 1, minWidth: 0, width: 'auto', padding: '0 12px', font: texto(600, 16, 1.2) }}>
-              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{actual && 'Usar ' + actual.nombre}</span>
+            <BotonGrande secundario onClick={() => { setNuevo(''); setFalla(''); }} style={{ flex: 'none', width: 'auto', padding: '0 16px', font: texto(600, 16, 1.2) }}>{tr('No está')}</BotonGrande>
+            <BotonConDato falta={guardando ? tr('Guardando…') : !actual && tr('Elegí un local')} onClick={() => guardar(actual)} style={{ flex: 1, minWidth: 0, width: 'auto', padding: '0 12px', font: texto(600, 16, 1.2) }}>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{actual && tr('Usar {0}', actual.nombre)}</span>
             </BotonConDato>
           </div>
-          <Nota style={{ fontSize: 12, lineHeight: 1.35, marginTop: 8 }}>Para mostrar el mapa consultamos servicios externos con tu ubicación aproximada, sin tus datos.</Nota>
+          <Nota style={{ fontSize: 12, lineHeight: 1.35, marginTop: 8 }}>{tr('Para mostrar el mapa consultamos servicios externos con tu ubicación aproximada, sin tus datos.')}</Nota>
         </>
       ) : (
         <form onSubmit={e => { e.preventDefault(); if (nombre) guardar({ nombre, calle: '', ...(sinMapa ? yo : mira) }); }}>
-          <Nota style={{ margin: '10px 0 6px' }}>{sinMapa ? 'Se guarda en el lugar donde estás ahora.' : 'Mové el mapa hasta que la marca quede sobre el local.'}</Nota>
-          <Campo value={nuevo} maxLength={60} onChange={e => setNuevo(e.target.value)} etiqueta="Nombre del local" placeholder="Nombre, por ejemplo Chino de Mitre" />
+          <Nota style={{ margin: '10px 0 6px' }}>{sinMapa ? tr('Se guarda en el lugar donde estás ahora.') : tr('Mové el mapa hasta que la marca quede sobre el local.')}</Nota>
+          <Campo value={nuevo} maxLength={60} onChange={e => setNuevo(e.target.value)} etiqueta={tr('Nombre del local')} placeholder={tr('Nombre, por ejemplo Chino de Mitre')} />
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <BotonGrande secundario onClick={() => setNuevo(null)} style={{ flex: 'none', width: 'auto', padding: '0 20px', font: texto(600, 16, 1.2) }}>Volver</BotonGrande>
-            <BotonConDato type="submit" onClick={undefined} falta={guardando ? 'Guardando…' : nombre.length < 2 && 'Poné el nombre'} style={{ flex: 1, width: 'auto', font: texto(600, 16, 1.2) }}>Agregar local</BotonConDato>
+            <BotonGrande secundario onClick={() => setNuevo(null)} style={{ flex: 'none', width: 'auto', padding: '0 20px', font: texto(600, 16, 1.2) }}>{tr('Volver')}</BotonGrande>
+            <BotonConDato type="submit" onClick={undefined} falta={guardando ? tr('Guardando…') : nombre.length < 2 && tr('Poné el nombre')} style={{ flex: 1, width: 'auto', font: texto(600, 16, 1.2) }}>{tr('Agregar local')}</BotonConDato>
           </div>
         </form>
       )}
